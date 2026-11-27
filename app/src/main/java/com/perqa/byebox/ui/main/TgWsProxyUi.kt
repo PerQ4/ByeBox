@@ -1,5 +1,7 @@
 package com.perqa.byebox.ui.main
 import android.widget.Toast
+import android.content.Intent
+import android.net.Uri
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,7 +62,9 @@ import com.amurcanov.tgwsproxy.ProxyService
 import com.amurcanov.tgwsproxy.R as TgwsR
 import com.amurcanov.tgwsproxy.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun generateRandomSecret(): String {
     val bytes = ByteArray(16)
@@ -588,6 +593,83 @@ fun TgWsProxySettingsContent(
             }
         }
 
+        SettingsGroup(title = Loc.get("tgws_worker_title", language)) {
+            TgwsTextFieldRow(
+                title = Loc.get("tgws_cf_worker_domains", language),
+                value = cfWorkerDomains,
+                onValueChange = { scope.launch { settingsStore.saveCfWorkerDomains(it.trim()) } },
+                help = Loc.get("tgws_worker_help", language),
+                top = true,
+                bottom = false,
+                scaleFactor = scaleFactor,
+                cornerRoundness = cornerRoundness
+            )
+            SettingsRowSurface(
+                top = false,
+                bottom = true,
+                scaleFactor = scaleFactor,
+                cornerRoundness = cornerRoundness
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val uriHandler = LocalUriHandler.current
+                    TextButton(
+                        onClick = {
+                            uriHandler.openUri("https://github.com/Flowseal/tg-ws-proxy/blob/main/docs/RU/CfWorker.md")
+                        }
+                    ) {
+                        Text(Loc.get("tgws_worker_deploy", language), fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(
+                        onClick = {
+                            val domain = cfWorkerDomains
+                                .split(',', ' ', '\n')
+                                .firstOrNull { it.isNotBlank() }
+                                ?.trim()
+                                ?.removePrefix("https://")
+                                ?.removePrefix("http://")
+                                ?.trimEnd('/')
+                            if (domain.isNullOrBlank()) {
+                                Toast.makeText(
+                                    context,
+                                    Loc.get("tgws_worker_empty", language),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                return@TextButton
+                            }
+                            scope.launch(Dispatchers.IO) {
+                                val ok = try {
+                                    val conn = (java.net.URL("https://$domain/").openConnection()
+                                        as java.net.HttpURLConnection).apply {
+                                        connectTimeout = 8000
+                                        readTimeout = 8000
+                                    }
+                                    conn.responseCode == 426
+                                } catch (_: Throwable) {
+                                    false
+                                }
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(
+                                        context,
+                                        Loc.get(
+                                            if (ok) "tgws_worker_ok" else "tgws_worker_fail",
+                                            language
+                                        ),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    ) {
+                        Text(Loc.get("tgws_worker_check", language), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         SettingsGroup(title = Loc.get("tgws_core_title", language)) {
             TgwsBufKbRow(
                 value = bufferKb,
@@ -596,14 +678,6 @@ fun TgWsProxySettingsContent(
                 scaleFactor = scaleFactor,
                 cornerRoundness = cornerRoundness,
                 language = language
-            )
-            TgwsTextFieldRow(
-                title = Loc.get("tgws_cf_worker_domains", language),
-                value = cfWorkerDomains,
-                onValueChange = { scope.launch { settingsStore.saveCfWorkerDomains(it.trim()) } },
-                help = Loc.get("tgws_cf_worker_domains_help", language),
-                scaleFactor = scaleFactor,
-                cornerRoundness = cornerRoundness
             )
             TgwsTextFieldRow(
                 title = Loc.get("tgws_fake_tls_domain", language),
