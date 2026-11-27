@@ -17,6 +17,8 @@ build tooling are used under the terms described here.
 | **v2rayNG** | GPL-3.0 | https://github.com/2dust/v2rayNG | Connection management, protocol parsing, format (`fmt`), MMKV handlers and utilities, packaged under `com.v2ray.ang`. ByeBox is a **derivative work** of v2rayNG. |
 | **TG WS Proxy for Android** | GPL-3.0 | https://github.com/amurcanov/tg-ws-proxy-android | Local Telegram MTProto proxy, linked as the `:tgwsproxy` Gradle module (Rust + Kotlin). |
 | **tg-ws-proxy** (original) | MIT | https://github.com/Flowseal/tg-ws-proxy | Upstream of the Android fork above. |
+| **ByeDPI** | MIT | https://github.com/hufrea/byedpi | Локальный SOCKS5-прокси с desync (дробление/переупорядочивание трафика). Собран в `libbyedpi.so`. |
+| **ByeByeDPI** | GPL-3.0 | https://github.com/romanvht/ByeByeDPI | JNI-обвязка и интеграция ByeDPI для Android (адаптировано для ByeBox). |
 
 Because ByeBox includes GPL-3.0 code (v2rayNG), the project as a whole is licensed
 under **GPL-3.0**. The complete corresponding source of every GPL-covered component

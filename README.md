@@ -191,6 +191,7 @@ ByeBox stands on the shoulders of these projects:
 - **[tg-ws-proxy-android](https://github.com/amurcanov/tg-ws-proxy-android)** by [@amurcanov](https://github.com/amurcanov) — the integrated Telegram MTProto/WS proxy (code from this project is used in ByeBox).
 - **[Flowseal/tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy)** — the original MIT project behind the Android fork.
 - **[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel)** — tun2socks backend for HevTun.
+- **[ByeDPI](https://github.com/hufrea/byedpi)** / **[ByeByeDPI](https://github.com/romanvht/ByeByeDPI)** — local SOCKS5 desync engine used for DPI bypass (no VPN).
 - **[golang/mobile](https://github.com/golang/mobile)** — gomobile tooling for the Xray wrapper.
 - The **AndroidX / Jetpack**, **Kotlin** and **Haze** teams.
 

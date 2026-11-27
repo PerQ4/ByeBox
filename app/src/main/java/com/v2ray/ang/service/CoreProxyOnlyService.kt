@@ -8,6 +8,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.handler.SettingsManager
+import com.amurcanov.tgwsproxy.NativeProxy
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.MyContextWrapper
 import java.lang.ref.SoftReference
@@ -32,6 +33,18 @@ class CoreProxyOnlyService : Service(), ServiceControl {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         LogUtil.i(AppConfig.TAG, "StartCore-Proxy: Service command received")
         CoreServiceManager.startCoreLoop(null)
+        // Локальный прокси-режим без VPN: TGWS-ядро ходит через SOCKS Xray,
+        // поэтому его трафик уходит в VLESS-туннель, а не напрямую оператору.
+        try {
+            NativeProxy.setUpstreamSocks(
+                "127.0.0.1",
+                SettingsManager.getSocksPort(),
+                SettingsManager.getSocksUsername().orEmpty(),
+                SettingsManager.getSocksPassword().orEmpty()
+            )
+        } catch (e: Throwable) {
+            LogUtil.e(AppConfig.TAG, "StartCore-Proxy: setUpstreamSocks failed", e)
+        }
         return START_STICKY
     }
 
@@ -40,6 +53,10 @@ class CoreProxyOnlyService : Service(), ServiceControl {
      */
     override fun onDestroy() {
         super.onDestroy()
+        try {
+            NativeProxy.setUpstreamSocks("", 0, "", "")
+        } catch (_: Throwable) {
+        }
         CoreServiceManager.stopCoreLoop()
     }
 

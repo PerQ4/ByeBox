@@ -1,4 +1,5 @@
 package com.perqa.byebox.ui.main
+import android.widget.Toast
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +34,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -356,6 +360,10 @@ fun TgWsProxySettingsContent(
     val disableSecure by settingsStore.disableSecure.collectAsStateWithLifecycle(initialValue = false)
     val forceTestDc by settingsStore.forceTestDc.collectAsStateWithLifecycle(initialValue = false)
     val proxyProtocol by settingsStore.proxyProtocol.collectAsStateWithLifecycle(initialValue = false)
+    val byedpiEnabled by settingsStore.byedpiEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val byedpiArgs by settingsStore.byedpiArgs.collectAsStateWithLifecycle(initialValue = SettingsStore.DEFAULT_BYEDPI_ARGS)
+    var byedpiDraft by remember { mutableStateOf(byedpiArgs) }
+    LaunchedEffect(byedpiArgs) { byedpiDraft = byedpiArgs }
 
     var showPicker by remember { mutableStateOf(false) }
     var poolExpanded by remember { mutableStateOf(false) }
@@ -451,6 +459,66 @@ fun TgWsProxySettingsContent(
                 onCheckedChange = { scope.launch { settingsStore.saveIsExperimentalMode(it) } }
                 )
             }
+
+        SettingsGroup(title = Loc.get("byedpi_title", language)) {
+            SettingsSwitchRow(
+                title = "ByeDPI",
+                subtitle = Loc.get("byedpi_enable_sub", language),
+                checked = byedpiEnabled,
+                icon = Icons.Default.Security,
+                top = true,
+                bottom = !byedpiEnabled,
+                scaleFactor = scaleFactor,
+                cornerRoundness = cornerRoundness,
+                onCheckedChange = { scope.launch { settingsStore.saveByeDpiEnabled(it) } }
+            )
+            if (byedpiEnabled) {
+                SettingsRowSurface(top = false, bottom = true) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = Loc.get("byedpi_args", language),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        OutlinedTextField(
+                            value = byedpiDraft,
+                            onValueChange = { byedpiDraft = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                            ),
+                            minLines = 2,
+                            maxLines = 5
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = Loc.get("byedpi_hint", language),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        settingsStore.saveByeDpiArgs(byedpiDraft.trim())
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        Loc.get("byedpi_saved", language),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            ) {
+                                Text(Loc.get("byedpi_save", language), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         if (experimental) {
             SettingsGroup(title = Loc.get("tgws_dc_title", language)) {

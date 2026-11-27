@@ -190,6 +190,12 @@ object Loc {
         "logs_empty" to "Записей не найдено.",
 
         // Dashboard
+        "byedpi_title" to "Обход DPI (ByeDPI)",
+        "byedpi_enable_sub" to "Дробит трафик против ТСПУ локально, без VPN",
+        "byedpi_args" to "Аргументы ByeDPI",
+        "byedpi_hint" to "Сохраните и перезапустите прокси",
+        "byedpi_saved" to "Сохранено. Перезапустите прокси.",
+        "byedpi_save" to "Сохранить",
         "profile_presets" to "Пресеты настроек",
         "presets_active_fmt" to "Активен: %s",
         "btn_connected" to "ВКЛЮЧЕНО",
@@ -869,6 +875,12 @@ object Loc {
         "logs_empty" to "No records found.",
 
         // Dashboard
+        "byedpi_title" to "DPI bypass (ByeDPI)",
+        "byedpi_enable_sub" to "Fragments traffic against DPI locally, no VPN",
+        "byedpi_args" to "ByeDPI arguments",
+        "byedpi_hint" to "Save and restart the proxy",
+        "byedpi_saved" to "Saved. Restart the proxy.",
+        "byedpi_save" to "Save",
         "profile_presets" to "Settings Presets",
         "presets_active_fmt" to "Active: %s",
         "btn_connected" to "ON",
@@ -1547,6 +1559,12 @@ object Loc {
         "logs_empty" to "未找到记录。",
 
         // Dashboard
+        "byedpi_title" to "DPI 绕过 (ByeDPI)",
+        "byedpi_enable_sub" to "本地分片流量对抗 DPI，无需 VPN",
+        "byedpi_args" to "ByeDPI 参数",
+        "byedpi_hint" to "保存后重启代理",
+        "byedpi_saved" to "已保存，请重启代理。",
+        "byedpi_save" to "保存",
         "profile_presets" to "配置预设",
         "presets_active_fmt" to "当前：%s",
         "btn_connected" to "已连接",
