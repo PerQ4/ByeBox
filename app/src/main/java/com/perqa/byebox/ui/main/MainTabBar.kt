@@ -1,6 +1,10 @@
 package com.perqa.byebox.ui.main
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,8 +28,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.perqa.byebox.theme.LocalByeBoxMotion
 import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
@@ -63,8 +70,8 @@ import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.delay
 
 fun tabMeta(id: String, language: String): Pair<String, ImageVector> = when (id) {
-    "main" -> Loc.get("title_main", language) to Icons.Default.Refresh
-    "proxies" -> Loc.get("title_proxies", language) to Icons.Default.List
+    "main" -> Loc.get("title_main", language) to Icons.Default.Home
+    "proxies" -> Loc.get("title_proxies", language) to Icons.Default.Dns
     else -> Loc.get("title_settings", language) to Icons.Default.Settings
 }
 
@@ -83,7 +90,55 @@ fun MainTabBar(
     hazeState: dev.chrisbanes.haze.HazeState? = null,
     language: String = "ru",
     order: List<String> = listOf("main", "proxies", "settings"),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    pinging: Boolean = false,
+    onAction: () -> Unit
+) {
+    val tactileFeedback = rememberTactileFeedback(scaleFactor)
+    val fastest = selectedTab == "main" && "proxies" in order
+    Row(
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        NavigationIsland(selectedTab, onTabSelected, scaleFactor, glassmorphic, maxBlurEnabled,
+            hazeState, language, order, Modifier.weight(1f, fill = false))
+        if (fastest || selectedTab == "proxies") {
+            FloatingActionButton(
+                onClick = {
+                    if (!fastest || !pinging) {
+                        tactileFeedback()
+                        onAction()
+                    }
+                },
+                shape = androidx.compose.material3.FloatingActionButtonDefaults.shape,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                when {
+                    fastest && pinging -> CircularProgressIndicator(Modifier.size(24.dp),
+                        color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 3.dp)
+                    fastest -> Icon(Icons.Default.Bolt, Loc.get("fastest_server", language))
+                    expanded -> Icon(Icons.Default.Close, Loc.get("cancel_btn", language))
+                    else -> Icon(Icons.Default.Add, Loc.get("import_config", language))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationIsland(
+    selectedTab: String,
+    onTabSelected: (String) -> Unit,
+    scaleFactor: Float,
+    glassmorphic: Boolean,
+    maxBlurEnabled: Boolean,
+    hazeState: HazeState?,
+    language: String,
+    order: List<String>,
+    modifier: Modifier
 ) {
     val tactileFeedback = rememberTactileFeedback(scaleFactor)
     val motion = LocalByeBoxMotion.current
@@ -111,7 +166,7 @@ fun MainTabBar(
                 text = AnnotatedString(label),
                 style = TextStyle(
                     fontSize = Dimens.tabLabelFontSize,
-                    fontWeight = FontWeight.Black
+                    fontWeight = FontWeight.Bold
                 ),
                 softWrap = false,
                 maxLines = 1,
@@ -195,7 +250,7 @@ fun MainTabBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(Dimens.tabBarHeight)
-                .padding(vertical = Dimens.tabPillInsetV),
+                .selectableGroup().padding(Dimens.tabPillInsetV),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -204,18 +259,10 @@ fun MainTabBar(
             tabs.forEachIndexed { index, tab ->
                 val id = order[index]
                 val active = selectedTab == id
-                val activeContainer = when (index) {
-                    0 -> MaterialTheme.colorScheme.primaryContainer
-                    1 -> MaterialTheme.colorScheme.secondaryContainer
-                    else -> MaterialTheme.colorScheme.tertiaryContainer
-                }
-                val activeOnContainer = when (index) {
-                    0 -> MaterialTheme.colorScheme.onPrimaryContainer
-                    1 -> MaterialTheme.colorScheme.onSecondaryContainer
-                    else -> MaterialTheme.colorScheme.onTertiaryContainer
-                }
+                val activeContainer = MaterialTheme.colorScheme.primaryContainer
+                val activeOnContainer = MaterialTheme.colorScheme.onPrimaryContainer
                 val activeContentColor by animateColorAsState(
-                    targetValue = if (active) activeOnContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+                    targetValue = if (active) activeOnContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     label = "tabContent"
                 )
                 val activeBgColor by animateColorAsState(
@@ -232,10 +279,10 @@ fun MainTabBar(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .height(Dimens.tabHeight)
-                        .width(pillWidth)
+                        .weight(pillWidth.value)
                         .clip(RoundedCornerShape(Dimens.tabBarShape))
                         .background(activeBgColor)
-                        .clickable {
+                        .selectable(selected = active, role = Role.Tab) {
                             if (!active) {
                                 tactileFeedback()
                             }
@@ -249,7 +296,7 @@ fun MainTabBar(
                     ) {
                         Icon(
                             imageVector = tab.second,
-                            contentDescription = tab.first,
+                            contentDescription = if (active) null else tab.first,
                             tint = activeContentColor,
                             modifier = Modifier.size(if (active) Dimens.tabIconActive else Dimens.tabIconInactive)
                         )
@@ -261,7 +308,7 @@ fun MainTabBar(
                                     fontSize = Dimens.tabLabelFontSize,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    fontWeight = FontWeight.Black,
+                                    fontWeight = FontWeight.Bold,
                                     color = activeContentColor
                                 )
                             }

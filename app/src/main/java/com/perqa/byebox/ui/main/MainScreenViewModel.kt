@@ -1,5 +1,7 @@
 package com.perqa.byebox.ui.main
 
+import kotlinx.coroutines.flow.first
+
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
@@ -772,53 +774,54 @@ class MainScreenViewModel(
         }
     }
 
-    fun selectBestConfig() {
-        viewModelScope.launch {
-            if (_isPinging.value) return@launch
-            _isPinging.value = true
-            try {
-                addLog("[SYSTEM] Запуск тестирования задержки серверов...")
-                val healthUrl = _healthCheckUrl.value.trim()
-                val summary = PingProbe.probeConfigs(
-                    _configs.value,
-                    healthUrl,
-                    onStart = { config -> _pingingConfigIds.value = _pingingConfigIds.value + config.id },
-                    onResult = { config, ping ->
-                        _pingingConfigIds.value = _pingingConfigIds.value - config.id
-                        if (ping != null) {
-                            MmkvManager.encodeServerTestDelayMillis(config.id, ping.toLong())
-                            addLog("[PING] ${config.name} -> $ping ms")
-                        } else {
-                            MmkvManager.encodeServerTestDelayMillis(config.id, 999L)
-                            addLog("[PING] ${config.name} -> timeout")
-                        }
+    suspend fun selectBestConfig(): String? {
+        if (_isPinging.value) return null
+        _isPinging.value = true
+        try {
+            addLog("[SYSTEM] Запуск тестирования задержки серверов...")
+            val healthUrl = _healthCheckUrl.value.trim()
+            val summary = PingProbe.probeConfigs(
+                _configs.value,
+                healthUrl,
+                onStart = { config -> _pingingConfigIds.value = _pingingConfigIds.value + config.id },
+                onResult = { config, ping ->
+                    _pingingConfigIds.value = _pingingConfigIds.value - config.id
+                    if (ping != null) {
+                        MmkvManager.encodeServerTestDelayMillis(config.id, ping.toLong())
+                        addLog("[PING] ${config.name} -> $ping ms")
+                    } else {
+                        MmkvManager.encodeServerTestDelayMillis(config.id, 999L)
+                        addLog("[PING] ${config.name} -> timeout")
                     }
-                )
-                addLog("[SYSTEM] Тестирование пинга завершено: ${summary.ok} ok, ${summary.failed} timeout.")
-                // Нужны свежие пинги из MMKV прямо сейчас — дожидаемся загрузки,
-                // а не запускаем её асинхронно (иначе _configs.value ещё старый).
-                loadDataFromMmkvAwait()
-
-                val responsive = _configs.value
-                    .filter { it.ping != null && it.ping < 999 && it.failureCount < 3 }
-                val best = responsive.minByOrNull { it.ping ?: Int.MAX_VALUE }
-                    ?: _configs.value
-                        .filter { it.ping != null && it.ping < 999 }
-                        .minByOrNull { it.ping ?: Int.MAX_VALUE }
-                    ?: _configs.value.firstOrNull()
-
-                if (best == null) {
-                    showToast(Loc.get("toast_no_configs", _language.value))
-                    return@launch
                 }
+            )
+            addLog("[SYSTEM] Тестирование пинга завершено: ${summary.ok} ok, ${summary.failed} timeout.")
+            // Нужны свежие пинги из MMKV прямо сейчас — дожидаемся загрузки,
+            // а не запускаем её асинхронно (иначе _configs.value ещё старый).
+            loadDataFromMmkvAwait()
 
-                selectConfig(best.id)
-                addLog("[SYSTEM] Выбран лучший сервер: ${best.name} (${best.ping?.let { "$it ms" } ?: "N/A"})")
-                showToast(String.format(Loc.get("toast_best_server", _language.value), best.name))
-            } finally {
-                _isPinging.value = false
-                _pingingConfigIds.value = emptySet()
+            val responsive = _configs.value
+                .filter { it.ping != null && it.ping < 999 && it.failureCount < 3 }
+            val best = responsive.minByOrNull { it.ping ?: Int.MAX_VALUE }
+                ?: _configs.value
+                    .filter { it.ping != null && it.ping < 999 }
+                    .minByOrNull { it.ping ?: Int.MAX_VALUE }
+
+            if (best == null) {
+                showToast(Loc.get("toast_no_configs", _language.value))
+                return null
             }
+
+            selectConfig(best.id)
+            addLog("[SYSTEM] Выбран лучший сервер: ${best.name} (${best.ping?.let { "$it ms" } ?: "N/A"})")
+            showToast(String.format(Loc.get("toast_best_server", _language.value), best.name))
+            return kotlinx.coroutines.withTimeoutOrNull(2000L) {
+                uiState.first { it.activeConfigId == best.id }
+                best.id
+            }
+        } finally {
+            _isPinging.value = false
+            _pingingConfigIds.value = emptySet()
         }
     }
 

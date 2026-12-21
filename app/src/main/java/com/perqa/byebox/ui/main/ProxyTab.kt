@@ -10,16 +10,11 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.v2ray.ang.handler.AngConfigManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -37,15 +32,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,14 +47,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
@@ -70,7 +63,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -106,7 +98,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -120,7 +111,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -140,11 +130,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
-import com.perqa.byebox.MainActivity
 import com.perqa.byebox.data.ProxyConfig
 import com.perqa.byebox.data.SubscriptionSource
 import com.perqa.byebox.data.UaPresets
-import com.perqa.byebox.findActivity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -590,60 +578,26 @@ fun ProxySearchField(
     onOpenFilters: () -> Unit,
     language: String = "ru"
 ) {
-    Surface(
+    val container = MaterialTheme.colorScheme.surfaceContainerHigh
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 0.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(start = 14.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Default.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(19.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                placeholder = {
-                    Text(
-                        text = Loc.get("search_nodes", language),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                textStyle = MaterialTheme.typography.bodyMedium,
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent
-                )
-            )
-            IconButton(
-                onClick = onOpenFilters,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = Loc.get("sort_and_filters", language),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+        shape = RoundedCornerShape(28.dp),
+        singleLine = true,
+        placeholder = { Text(Loc.get("search_nodes", language), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(Icons.Default.Search, null) },
+        trailingIcon = {
+            IconButton(onClick = onOpenFilters) {
+                Icon(Icons.Default.Tune, Loc.get("sort_and_filters", language))
             }
-        }
-    }
+        },
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedBorderColor = Color.Transparent,
+            focusedContainerColor = container,
+            unfocusedContainerColor = container
+        )
+    )
 }
 
 @Composable
@@ -2653,27 +2607,17 @@ fun ServerItemCard(
     // Скругление привязано к той же «липкой» доле, что и смещение.
     val roundnessProgress = stickySwipeFraction(displayOffsetX, actionThresholdPx)
 
-    val animTopCorner by animateDpAsState(
-        targetValue = if (isActive) 40.dp else topCorner,
-        animationSpec = tween(260),
-        label = "topCorner"
-    )
-    val animBottomCorner by animateDpAsState(
-        targetValue = if (isActive) 40.dp else bottomCorner,
-        animationSpec = tween(260),
-        label = "bottomCorner"
-    )
-
-    val cardTopCorner = lerp(animTopCorner, 40.dp, roundnessProgress)
-    val cardBottomCorner = lerp(animBottomCorner, 40.dp, roundnessProgress)
-    val shape = RoundedCornerShape(
+    val cardTopCorner = lerp(topCorner, 40.dp, roundnessProgress)
+    val cardBottomCorner = lerp(bottomCorner, 40.dp, roundnessProgress)
+    // 50% of the shorter side keeps semicircular ends at any row height.
+    val shape = if (isActive) RoundedCornerShape(50) else RoundedCornerShape(
         topStart = cardTopCorner,
         topEnd = cardTopCorner,
         bottomStart = cardBottomCorner,
         bottomEnd = cardBottomCorner
     )
 
-    val bgShape = RoundedCornerShape(40.dp)
+    val bgShape = if (isActive) shape else RoundedCornerShape(40.dp)
 
     val containerColor = if (isActive) MaterialTheme.colorScheme.primaryContainer
                          else MaterialTheme.colorScheme.surfaceContainer
@@ -2830,18 +2774,12 @@ fun ServerItemCard(
                         }
                     )
                 }
-                .pointerInput(config.id) {
-                    detectTapGestures(
-                        onLongPress = {
-                            tactileFeedback()
-                            onOpenSettings()
-                        }
-                    )
-                }
-                .clickable {
-                    tactileFeedback()
-                    onSelect()
-                },
+                .semantics { selected = isActive }
+                .combinedClickable(
+                    onLongClickLabel = Loc.get("title_settings", language),
+                    onLongClick = { tactileFeedback(); onOpenSettings() },
+                    onClick = { tactileFeedback(); onSelect() }
+                ),
             shape = shape,
             colors = CardDefaults.cardColors(containerColor = containerColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -2875,20 +2813,20 @@ fun ServerItemCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = config.name,
-                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.Bold,
                             color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer
                                     else MaterialTheme.colorScheme.onSurface
                         ),
-                        maxLines = 1
+                        maxLines = if (compactMode) 1 else 2
                     )
                     if (!compactMode && statusText != null && statusText.isNotBlank()) {
                         Text(
                             text = statusText,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.55f)
-                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                                color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2904,7 +2842,7 @@ fun ServerItemCard(
                             Text(
                                 text = endpointDetails,
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -2914,7 +2852,7 @@ fun ServerItemCard(
                             Text(
                                 text = description,
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -3084,8 +3022,8 @@ private fun StaticPingPill(ping: Int?) {
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(
-            text = ping?.let { "$it ms" } ?: "N/A",
-            fontSize = 11.sp,
+            text = ping?.let { "$it ms" } ?: "—",
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = badgeContent
         )

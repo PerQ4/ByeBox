@@ -5,16 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,21 +16,14 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonShapes
-import androidx.compose.material3.toShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.IntrinsicSize
-import com.amurcanov.tgwsproxy.R as TgwsR
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -48,71 +34,19 @@ fun ProxyStatusPanel(
     version: String? = null,
     language: String = "ru"
 ) {
-    // Вместо таблицы с разделителями — ряд отдельных expressive-чипов.
-    Row(
+    val details = listOfNotNull(
+        if (cfEnabled) "CF" else Loc.get("tgws_direct", language),
+        String.format(Loc.get("tgws_pool_short", language), poolSize),
+        String.format(Loc.get("tgws_port_short", language), port),
+        version
+    )
+    Text(
+        text = details.joinToString("  ·  "),
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ProxyStatusChip(
-            text = if (cfEnabled) "CF" else Loc.get("tgws_direct", language),
-            accent = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(0.9f)
-        )
-        ProxyStatusChip(
-            text = String.format(Loc.get("tgws_pool_short", language), poolSize),
-            accent = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.weight(1.05f)
-        )
-        ProxyStatusChip(
-            text = String.format(Loc.get("tgws_port_short", language), port),
-            accent = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.weight(1.2f)
-        )
-        if (version != null) {
-            ProxyStatusChip(
-                text = version,
-                accent = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1.1f)
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ProxyStatusChip(
-    text: String,
-    accent: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 9.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        // Чип занимает всю ширину веса — контент должен стоять по центру,
-        // а не прижиматься к левому краю.
-        horizontalArrangement = Arrangement.Center
-    ) {
-        // Cookie-точка вместо обычного круга — общий expressive-акцент.
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(MaterialShapes.Cookie9Sided.toShape())
-                .background(accent)
-        )
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
-    }
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

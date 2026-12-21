@@ -1,7 +1,9 @@
 package com.perqa.byebox.ui.main.dashboard
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,24 +13,17 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.perqa.byebox.MainActivity
 import com.perqa.byebox.data.ProxyConfig
 import com.perqa.byebox.data.SettingsProfileData
-import com.perqa.byebox.theme.ByeBoxExpressiveTheme
-import com.perqa.byebox.theme.LocalByeBoxMotion
 import com.perqa.byebox.ui.main.ConnectionStatus
+import com.perqa.byebox.ui.main.localizedName
 import com.perqa.byebox.ui.main.Loc
 import com.perqa.byebox.ui.main.MainScreenViewModel
 import com.perqa.byebox.ui.main.MainUiState
@@ -46,172 +41,72 @@ fun DashboardScreen(
 ) {
     val scrollState = rememberScrollState()
     val appMode by viewModel.appMode.collectAsStateWithLifecycle()
-    val showVpn = appMode != "tgws"
-    val showTelegram = appMode != "vpn"
-    val fullTgws = appMode == "tgws"
-    var tgwsExpanded by remember { mutableStateOf(false) }
-
+    var tgwsExpanded by rememberSaveable { mutableStateOf(false) }
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Блок TGWS — в самом верху экрана.
-        if (showTelegram) {
-            if (fullTgws) {
-                ByeBoxExpressiveTheme {
-                    TgwsFullPage(
-                        language = state.language,
-                        cornerRoundness = state.cornerRoundness,
-                        viewModel = viewModel
-                    )
+        if (appMode == "tgws") {
+            TgwsFullPage(language = state.language, cornerRoundness = state.cornerRoundness, viewModel = viewModel)
+        } else {
+            LiveTrafficStatus(state, viewModel) {
+                val host = activity ?: return@LiveTrafficStatus
+                val shouldConnect = state.connectionStatus == ConnectionStatus.DISCONNECTED
+                if (shouldConnect && !viewModel.setConnectingState()) {
+                    viewModel.showToast(Loc.get("no_active_config", state.language))
+                    return@LiveTrafficStatus
                 }
+                host.handleVpnToggle(shouldConnect)
+            }
+            if (activeConfig != null) {
+                CockpitServerCard(
+                    activeConfig = activeConfig,
+                    onPingRefresh = { viewModel.testActiveConfigPing() },
+                    onNavigateToProxy = onNavigateToProxy,
+                    language = state.language
+                )
             } else {
-                ByeBoxExpressiveTheme {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        TelegramProxyCard(
-                            language = state.language,
-                            cornerRoundness = state.cornerRoundness,
-                            isExpanded = tgwsExpanded,
-                            onToggle = { tgwsExpanded = !tgwsExpanded }
-                        )
-                    }
+                OutlinedButton(onClick = onNavigateToProxy, modifier = Modifier.fillMaxWidth()) {
+                    Text(Loc.get(if (state.configs.isEmpty()) "import_config" else "select_server", state.language))
                 }
             }
-        }
-
-        if (showVpn) {
-            ByeBoxExpressiveTheme {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Spacer(
-                        modifier = Modifier.height(
-                            if (showTelegram && !fullTgws) 14.dp else 12.dp
-                        )
-                    )
-
-                    // Трафик читается в изолированном composable, поэтому тик раз
-                    // в секунду перекомпоновывает только индикатор и карточку
-                    // сессии, а не весь экран.
-                    LiveTrafficStatus(
-                        state = state,
-                        viewModel = viewModel
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    ConnectionButton(
-                        status = state.connectionStatus,
-                        pulseEnabled = state.pulseEnabled,
-                        language = state.language,
-                        onClick = {
-                            if (activity != null) {
-                                val shouldConnect = state.connectionStatus == ConnectionStatus.DISCONNECTED
-                                if (shouldConnect) {
-                                    val transitioned = viewModel.setConnectingState()
-                                    if (!transitioned) {
-                                        viewModel.showToast(Loc.get("no_active_config", state.language))
-                                        return@ConnectionButton
-                                    }
-                                }
-                                activity.handleVpnToggle(shouldConnect)
-                            }
-                        }
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    if (activeConfig != null) {
-                        CockpitServerCard(
-                            activeConfig = activeConfig,
-                            onPingRefresh = { viewModel.testActiveConfigPing() },
-                            onNavigateToProxy = onNavigateToProxy,
-                            language = state.language,
-                            cornerRoundness = state.cornerRoundness
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-            }
-
-            ByeBoxExpressiveTheme {
-                ProfilePresetsCard(
-                    state = state,
-                    onSelectProfile = { viewModel.changeActiveProfileId(it) },
-                    onDeleteProfile = onDeleteProfile,
-                    onEditProfile = onEditProfile,
-                    onManageClick = onNavigateToManager
+            if (appMode != "vpn") {
+                TelegramProxyCard(
+                    language = state.language,
+                    cornerRoundness = state.cornerRoundness,
+                    isExpanded = tgwsExpanded,
+                    onToggle = { tgwsExpanded = !tgwsExpanded }
                 )
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            ProfilePresetsCard(
+                state = state,
+                onSelectProfile = { viewModel.changeActiveProfileId(it) },
+                onDeleteProfile = onDeleteProfile,
+                onEditProfile = onEditProfile,
+                onManageClick = onNavigateToManager
+            )
         }
-
-        Spacer(
-            modifier = Modifier
-                .height(130.dp)
-                .navigationBarsPadding()
-        )
+        Spacer(Modifier.height(100.dp).navigationBarsPadding())
     }
 }
 
-/**
- * Индикатор трафика и карточка длительности сессии. Единственная точка, где
- * читается [MainScreenViewModel.liveTraffic]: тик раз в секунду обновляет только
- * этот участок композиции, не инвалидируя весь DashboardScreen.
- */
 @Composable
-private fun LiveTrafficStatus(
-    state: MainUiState,
-    viewModel: MainScreenViewModel
-) {
-    val liveTraffic by viewModel.liveTraffic.collectAsStateWithLifecycle()
-    val motion = LocalByeBoxMotion.current
-
-    StatusPillBar(
-        status = state.connectionStatus,
-        downloadSpeed = liveTraffic.downloadSpeed,
-        uploadSpeed = liveTraffic.uploadSpeed,
-        dnsServer = state.dnsServer,
-        language = state.language,
-        cornerRoundness = state.cornerRoundness,
-        sessionUpload = liveTraffic.sessionUpload,
-        sessionDownload = liveTraffic.sessionDownload
-    )
-
-    if (state.connectionStatus == ConnectionStatus.CONNECTED) {
-        // Пружинное появление карточки сессии. Специально не анимируем высоту:
-        // aboveContentHeightPx должен меняться так же мгновенно, как раньше,
-        // иначе компенсация панели пресетов начинает «догонять» анимацию.
-        var appeared by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { appeared = true }
-        val appearAlpha by animateFloatAsState(
-            targetValue = if (appeared) 1f else 0f,
-            animationSpec = motion.effectsDefault(),
-            label = "sessionAppearAlpha"
-        )
-        val appearScale by animateFloatAsState(
-            targetValue = if (appeared) 1f else 0.94f,
-            animationSpec = motion.spatialDefault(),
-            label = "sessionAppearScale"
-        )
-        Column(
-            modifier = Modifier.graphicsLayer {
-                alpha = appearAlpha
-                scaleX = appearScale
-                scaleY = appearScale
-            }
-        ) {
-            Spacer(modifier = Modifier.height(10.dp))
-            SessionDurationCard(
-                duration = liveTraffic.sessionDuration,
-                language = state.language,
-                cornerRoundness = state.cornerRoundness
-            )
-        }
+private fun LiveTrafficStatus(state: MainUiState, viewModel: MainScreenViewModel, onToggle: () -> Unit) {
+    val live by viewModel.liveTraffic.collectAsStateWithLifecycle()
+    val key = when (state.connectionStatus) {
+        ConnectionStatus.CONNECTED -> "status_connected"
+        ConnectionStatus.CONNECTING -> "status_connecting"
+        ConnectionStatus.RECONNECTING -> "status_reconnecting"
+        ConnectionStatus.DISCONNECTED -> "status_disconnected"
     }
+    val title = if (state.vpnModeEnabled) Loc.get(key, state.language)
+        else Loc.get("local_proxy", state.language)
+    val subtitle = if (state.vpnModeEnabled) state.dnsServer.localizedName(state.language)
+        else when (state.connectionStatus) {
+            ConnectionStatus.CONNECTED -> "127.0.0.1:${state.socksPort}"
+            ConnectionStatus.DISCONNECTED -> Loc.get("tgws_status_disconnected", state.language)
+            else -> Loc.get("tgws_status_connecting", state.language)
+        }
+    ConnectionPanel(title, subtitle, state.connectionStatus, state.language,
+        state.cornerRoundness == "expressive", state.pulseEnabled, live, onToggle)
 }

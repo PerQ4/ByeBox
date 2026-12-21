@@ -27,17 +27,17 @@ private fun radiusValue(roundness: String, expressive: Dp, standard: Dp): Dp =
     if (roundness == "expressive") expressive else standard
 
 /** Радиус карточек, больших блоков и крайних строк группы. */
-fun settingsCardRadius(roundness: String): Dp = radiusValue(roundness, 32.dp, 20.dp)
+fun settingsCardRadius(roundness: String): Dp = radiusValue(roundness, 24.dp, 16.dp)
 
 /** Радиус внутренних (не крайних) строк группы. */
-fun settingsInnerRadius(roundness: String): Dp = radiusValue(roundness, 12.dp, 6.dp)
+fun settingsInnerRadius(roundness: String): Dp = radiusValue(roundness, 6.dp, 4.dp)
 
 /** Радиус контролов: чипы иконок, кнопки, текстовые поля, плитки. */
 fun settingsControlRadius(roundness: String): Dp = radiusValue(roundness, 16.dp, 8.dp)
 
 /** Единый цвет подписей (subtitle) для всех компонентов настроек. */
 val MaterialTheme.settingsSubtitleColor: Color
-    @Composable get() = colorScheme.onSurface.copy(alpha = 0.62f)
+    @Composable get() = colorScheme.onSurfaceVariant
 
 /**
  * Единый чип иконки для рядов настроек: одинаковые размер, скругление и фон
@@ -54,11 +54,11 @@ fun SettingsRowIcon(
 ) {
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(40.dp)
             .clip(RoundedCornerShape(settingsControlRadius(cornerRoundness)))
             .background(containerColor.copy(alpha = containerAlpha)),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(24.dp))
     }
 }

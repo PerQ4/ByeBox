@@ -9,7 +9,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,12 +33,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,10 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.amurcanov.tgwsproxy.ProxyController
 import com.amurcanov.tgwsproxy.ProxyService
-import com.amurcanov.tgwsproxy.R as TgwsR
 import com.amurcanov.tgwsproxy.SettingsStore
 import com.amurcanov.tgwsproxy.ui.openTelegram
 import com.perqa.byebox.theme.ByeBoxExpressiveTheme
@@ -71,7 +62,6 @@ import com.perqa.byebox.theme.LocalByeBoxMotion
 import com.perqa.byebox.ui.main.Loc
 import com.perqa.byebox.ui.main.ModeChip
 import com.perqa.byebox.ui.main.ProxyStatusPanel
-import com.perqa.byebox.ui.main.SettingsRowSurface
 import com.perqa.byebox.ui.main.applyToTelegramPackages
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -213,7 +203,7 @@ internal fun TelegramHeader(
     val motion = LocalByeBoxMotion.current
     val accent by animateColorAsState(
         targetValue = when {
-            isActive && isVerified -> MaterialTheme.colorScheme.primary
+            isActive && isVerified -> MaterialTheme.colorScheme.secondaryContainer
             isActive -> MaterialTheme.colorScheme.tertiary
             else -> MaterialTheme.colorScheme.surfaceVariant
         },
@@ -222,14 +212,14 @@ internal fun TelegramHeader(
     )
     val accentContent by animateColorAsState(
         targetValue = when {
-            isActive && isVerified -> MaterialTheme.colorScheme.onPrimary
+            isActive && isVerified -> MaterialTheme.colorScheme.onSecondaryContainer
             isActive -> MaterialTheme.colorScheme.onTertiary
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = motion.effectsDefault(),
         label = "tgwsAccentContent"
     )
-    val logoShape = MaterialShapes.Cookie6Sided.toShape()
+    val logoShape = androidx.compose.foundation.shape.CircleShape
     val leadingShape = RoundedCornerShape(
         topStart = CornerSize(22.dp),
         bottomStart = CornerSize(22.dp),
@@ -243,101 +233,84 @@ internal fun TelegramHeader(
         bottomEnd = CornerSize(22.dp)
     )
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // В выключенном состоянии accent — тёмный surfaceVariant, поэтому бейдж
-        // брал почти невидимый фон. Для логотипа используем отдельный акцент.
-        val logoAccent = if (isActive) {
-            accent
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(logoShape)
-                .background(logoAccent.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = TgwsR.drawable.ic_telegram_logo),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
-                alpha = if (isActive) 1f else 0.85f
-            )
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(
-                text = title,
-                style = if (expressive) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        // Ручной split: SplitButtonLayout растягивает ведущую кнопку и съедает
-        // заголовок, поэтому собираем две connected-кнопки фиксированного размера.
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Surface(
-                onClick = onToggleService,
-                shape = leadingShape,
-                color = accent,
-                contentColor = accentContent,
-                modifier = Modifier.height(44.dp)
+    ActionCardLayout(
+        details = {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(logoShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = Loc.get(if (isActive) "tgws_stop" else "tgws_start", language),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
+                Icon(Icons.AutoMirrored.Filled.Send, null, tint = MaterialTheme.colorScheme.primary)
             }
-            Surface(
-                onClick = onToggle,
-                shape = trailingShape,
-                color = accent,
-                contentColor = accentContent,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = title,
+                    style = if (expressive) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        actions = {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Surface(
+                    onClick = onToggleService,
+                    shape = leadingShape,
+                    color = accent,
+                    contentColor = accentContent,
+                    modifier = Modifier.height(48.dp)
                 ) {
-                    Icon(
-                        imageVector = if (isExpanded) {
-                            Icons.Default.KeyboardArrowUp
-                        } else {
-                            Icons.Default.KeyboardArrowDown
-                        },
-                        contentDescription = if (isExpanded) {
-                            Loc.get("collapse", language)
-                        } else {
-                            Loc.get("expand", language)
-                        },
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = Loc.get(if (isActive) "tgws_stop" else "tgws_start", language),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onToggle,
+                    shape = trailingShape,
+                    color = accent,
+                    contentColor = accentContent,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isExpanded) {
+                                Icons.Default.KeyboardArrowUp
+                            } else {
+                                Icons.Default.KeyboardArrowDown
+                            },
+                            contentDescription = if (isExpanded) {
+                                Loc.get("collapse", language)
+                            } else {
+                                Loc.get("expand", language)
+                            },
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
         }
-    }
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -407,12 +380,12 @@ internal fun TelegramExpandedContent(
                 ModeChip(
                     label = Loc.get("tgws_packages", language),
                     selected = applyMode == "packages",
-                    modifier = Modifier.weight(1f).height(44.dp)
+                    modifier = Modifier.weight(1f).height(48.dp)
                 ) { onApplyModeChange("packages") }
                 ModeChip(
                     label = Loc.get("tgws_link", language),
                     selected = applyMode == "link",
-                    modifier = Modifier.weight(1f).height(44.dp)
+                    modifier = Modifier.weight(1f).height(48.dp)
                 ) { onApplyModeChange("link") }
             }
         }
@@ -443,7 +416,7 @@ internal fun TelegramExpandedContent(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(MaterialShapes.Cookie9Sided.toShape())
+                        .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {

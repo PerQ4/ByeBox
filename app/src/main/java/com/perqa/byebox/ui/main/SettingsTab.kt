@@ -1,26 +1,16 @@
 package com.perqa.byebox.ui.main
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,16 +22,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VpnLock
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.CropSquare
@@ -53,8 +44,6 @@ import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Forward
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
@@ -63,23 +52,17 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueryBuilder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tag
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -95,7 +78,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
@@ -104,16 +86,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -122,7 +96,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.perqa.byebox.BuildConfig
-import com.perqa.byebox.MainActivity
 import com.perqa.byebox.core.UpdateChannel
 import com.perqa.byebox.core.UpdateDownloadState
 import com.perqa.byebox.theme.AppTheme
@@ -130,15 +103,8 @@ import com.perqa.byebox.theme.AuroraPrimaryDark
 import com.perqa.byebox.theme.DarkThemeStyle
 import com.perqa.byebox.theme.ForestPrimaryDark
 import com.perqa.byebox.theme.SolarPrimaryDark
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 enum class SettingsSubMenu {
     CONNECTION,
@@ -151,91 +117,35 @@ enum class SettingsSubMenu {
 }
 
 @Composable
-fun SettingsCategoryCard(
-    title: String,
-    description: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    scaleFactor: Float = 0.90f,
-    cornerRoundness: String = "expressive",
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    
-    val baseRadius = settingsCardRadius(cornerRoundness)
-    val targetRadius = if (isPressed) baseRadius + 6.dp else baseRadius
-    val cornerRadius by animateDpAsState(targetValue = targetRadius, label = "categoryCardCornerRadius")
-    val shape = RoundedCornerShape(cornerRadius)
-    
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) scaleFactor else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "categoryCardScale"
+internal fun SettingsCategories(state: MainUiState, onSelect: (SettingsSubMenu) -> Unit) {
+    val items = listOf(
+        Triple(SettingsSubMenu.CONNECTION, Icons.Default.VpnLock, "submenu_connection" to "conn_params"),
+        Triple(SettingsSubMenu.ROUTING, Icons.Default.Route, "submenu_rules" to "rules_params"),
+        Triple(SettingsSubMenu.TGWS, Icons.AutoMirrored.Filled.Send, "title_telegram" to "tgws_desc"),
+        Triple(SettingsSubMenu.APPEARANCE, Icons.Default.Palette, "submenu_appearance" to "appearance_params"),
+        Triple(SettingsSubMenu.TILES, Icons.Default.DashboardCustomize, "tiles_title" to "tiles_desc"),
+        Triple(SettingsSubMenu.SYSTEM, Icons.Default.Settings, "submenu_system" to "system_params"),
+        Triple(SettingsSubMenu.LOGS, Icons.Default.Description, "title_logs" to "logs_params")
     )
-    
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(Loc.get("title_settings", state.language), style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 16.dp))
+        items.forEachIndexed { index, (menu, icon, labels) ->
+            if (index == 3 || index == 5) Spacer(Modifier.height(10.dp))
+            SettingsRowSurface(
+                top = index in listOf(0, 3, 5),
+                bottom = index in listOf(2, 4, 6),
+                scaleFactor = state.tapImpactScale,
+                cornerRoundness = state.cornerRoundness,
+                onClick = { onSelect(menu) }
+            ) {
+                SettingsRowIcon(icon, containerColor = MaterialTheme.colorScheme.primary,
+                    containerAlpha = 0.12f, contentColor = MaterialTheme.colorScheme.primary,
+                    cornerRoundness = state.cornerRoundness)
+                SettingsRowText(Loc.get(labels.first, state.language), Loc.get(labels.second, state.language),
+                    Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            .clip(shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                onClick = onClick
-            ),
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SettingsRowIcon(
-                icon = icon,
-                containerColor = MaterialTheme.colorScheme.primary,
-                containerAlpha = 0.12f,
-                contentColor = MaterialTheme.colorScheme.primary,
-                cornerRoundness = cornerRoundness
-            )
-            
-            Spacer(modifier = Modifier.width(16.dp))
-            
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
-                    )
-                )
-            }
-            
-            Spacer(modifier = Modifier.width(12.dp))
-            
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
-            )
         }
     }
 }
@@ -334,100 +244,10 @@ fun SettingsTab(
             ) {
                 Spacer(modifier = Modifier.height(4.dp))
                 
-                Text(
-                    text = Loc.get("title_settings", state.language),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-                
-                Spacer(modifier = Modifier.height(4.dp))
-                
-                SettingsCategoryCard(
-                    title = Loc.get("submenu_connection", state.language),
-                    description = Loc.get("conn_params", state.language),
-                    icon = Icons.Default.Build,
-                    scaleFactor = state.tapImpactScale,
-                    cornerRoundness = state.cornerRoundness,
-                    onClick = {
-                        tactileFeedback()
-                        selectedSubMenu = SettingsSubMenu.CONNECTION
-                    }
-                )
-                
-                SettingsCategoryCard(
-                    title = Loc.get("submenu_rules", state.language),
-                    description = Loc.get("rules_params", state.language),
-                    icon = Icons.Default.List,
-                    scaleFactor = state.tapImpactScale,
-                    cornerRoundness = state.cornerRoundness,
-                    onClick = {
-                        tactileFeedback()
-                        selectedSubMenu = SettingsSubMenu.ROUTING
-                    }
-                )
-                
-                SettingsCategoryCard(
-                    title = Loc.get("submenu_appearance", state.language),
-                    description = Loc.get("appearance_params", state.language),
-                    icon = Icons.Default.Star,
-                    scaleFactor = state.tapImpactScale,
-                    cornerRoundness = state.cornerRoundness,
-                    onClick = {
-                        tactileFeedback()
-                        selectedSubMenu = SettingsSubMenu.APPEARANCE
-                    }
-                )
-                
-                SettingsCategoryCard(
-                    title = Loc.get("submenu_system", state.language),
-                    description = Loc.get("system_params", state.language),
-                    icon = Icons.Default.Settings,
-                    scaleFactor = state.tapImpactScale,
-                    cornerRoundness = state.cornerRoundness,
-                    onClick = {
-                        tactileFeedback()
-                        selectedSubMenu = SettingsSubMenu.SYSTEM
-                    }
-                )
-
-                SettingsCategoryCard(
-                    title = Loc.get("title_logs", state.language),
-                    description = Loc.get("logs_params", state.language),
-                    icon = Icons.Default.Description,
-                    scaleFactor = state.tapImpactScale,
-                    cornerRoundness = state.cornerRoundness,
-                    onClick = {
-                        tactileFeedback()
-                        selectedSubMenu = SettingsSubMenu.LOGS
-                    }
-                )
-
-                SettingsCategoryCard(
-                    title = Loc.get("tiles_title", state.language),
-                    description = Loc.get("tiles_desc", state.language),
-                    icon = Icons.Default.Add,
-                    scaleFactor = state.tapImpactScale,
-                    cornerRoundness = state.cornerRoundness,
-                    onClick = {
-                        tactileFeedback()
-                        selectedSubMenu = SettingsSubMenu.TILES
-                    }
-                )
-
-                SettingsCategoryCard(
-                    title = Loc.get("title_telegram", state.language),
-                    description = Loc.get("tgws_desc", state.language),
-                    icon = Icons.Default.Send,
-                    scaleFactor = state.tapImpactScale,
-                    cornerRoundness = state.cornerRoundness,
-                    onClick = {
-                        tactileFeedback()
-                        selectedSubMenu = SettingsSubMenu.TGWS
-                    }
-                )
+                SettingsCategories(state) {
+                    tactileFeedback()
+                    selectedSubMenu = it
+                }
 
                 Spacer(
                     modifier = Modifier
@@ -1135,7 +955,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                     selected = (if (appMode.isEmpty()) "both" else appMode) == value,
                                     icon = when (value) {
                                         "vpn" -> Icons.Default.CompareArrows
-                                        "tgws" -> Icons.Default.Send
+                                        "tgws" -> Icons.AutoMirrored.Filled.Send
                                         else -> Icons.Default.Category
                                     },
                                     top = index == 0,
