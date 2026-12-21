@@ -8,7 +8,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 
 /** Progress of the in-app APK download. */
 sealed interface UpdateDownloadState {
@@ -35,59 +34,35 @@ object UpdateDownloader {
     suspend fun download(
         context: Context,
         info: UpdateInfo,
-        onProgress: (downloaded: Long, total: Long) -> Unit,
+        onVerifying: suspend () -> Unit,
+        onProgress: suspend (downloaded: Long, total: Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
+        val expectedSha = info.apkSha256.trim()
+        check(expectedSha.matches(Regex("[a-fA-F0-9]{64}"))) {
+            "В метаданных релиза отсутствует корректный SHA-256"
+        }
         val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
             setRequestProperty("Accept", "application/octet-stream")
             setRequestProperty("User-Agent", "ByeBox-Android")
         }
-        conn.connect()
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
 
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.apkSizeBytes
-            val dir = File(context.getExternalFilesDir(null), "updates").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }
-            val file = File(dir, "byebox-${info.latestVersion}.apk")
-
-            val digest = MessageDigest.getInstance("SHA-256")
-            var read = 0L
+            val total = info.apkSizeBytes.takeIf { it > 0 } ?: conn.contentLengthLong
+            val dir = File(checkNotNull(context.getExternalFilesDir(null)), "updates")
+            check(dir.mkdirs() || dir.isDirectory) { "cannot create updates directory" }
+            // Keep recent files until the system installer has had time to open them.
+            val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            dir.listFiles()?.filter {
+                it.name.startsWith("byebox-") && it.extension in setOf("apk", "part") &&
+                    it.lastModified() < cutoff
+            }?.forEach { it.delete() }
             conn.inputStream.use { input ->
-                file.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                        digest.update(buffer, 0, n)
-                        read += n
-                        onProgress(read, total)
-                    }
-                }
+                saveVerifiedApk(input, dir, total, expectedSha, onVerifying, onProgress)
             }
-
-            if (total > 0 && read != total) {
-                file.delete()
-                throw IllegalStateException("incomplete download ($read/$total)")
-            }
-
-            // SHA-256 обязателен: без ожидаемого дайджеста установка недопустима.
-            val expectedSha = info.apkSha256.trim()
-            if (expectedSha.isEmpty()) {
-                file.delete()
-                throw IllegalStateException(
-                    "в метаданных релиза отсутствует SHA-256 — установка отменена"
-                )
-            }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!actual.equals(expectedSha, ignoreCase = true)) {
-                file.delete()
-                throw IllegalStateException("checksum mismatch")
-            }
-            file
         } finally {
             conn.disconnect()
         }

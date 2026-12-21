@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
@@ -73,7 +73,6 @@ import com.perqa.byebox.ui.main.ModeChip
 import com.perqa.byebox.ui.main.ProxyStatusPanel
 import com.perqa.byebox.ui.main.SettingsRowSurface
 import com.perqa.byebox.ui.main.applyToTelegramPackages
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -98,26 +97,18 @@ fun TelegramProxyCard(
     val settingsStore = remember { SettingsStore(context) }
 
     val isRunning by ProxyService.isRunning.collectAsStateWithLifecycle()
+    val hasReceivedData by ProxyService.hasReceivedData.collectAsStateWithLifecycle()
     val isVerifiedRunning by ProxyService.isVerifiedRunning.collectAsStateWithLifecycle()
     val cfEnabled by settingsStore.cfproxyEnabled.collectAsStateWithLifecycle(initialValue = true)
     val poolSize by settingsStore.poolSize.collectAsStateWithLifecycle(initialValue = 4)
     val port by settingsStore.port.collectAsStateWithLifecycle(initialValue = "1443")
-    val bindIp by settingsStore.bindIp.collectAsStateWithLifecycle(initialValue = "127.0.0.1")
-    val secretKey by settingsStore.secretKey.collectAsStateWithLifecycle(initialValue = "")
 
     var isStarting by remember { mutableStateOf(false) }
     var applyMode by remember { mutableStateOf("packages") }
 
-    LaunchedEffect(Unit) {
-        if (settingsStore.secretKey.first().isBlank()) {
-            val bytes = ByteArray(16)
-            java.security.SecureRandom().nextBytes(bytes)
-            settingsStore.saveSecretKey(bytes.joinToString("") { "%02x".format(it) })
-        }
-    }
-
     val statusText = when {
-        isVerifiedRunning -> Loc.get("tgws_status_connected", language)
+        isVerifiedRunning && hasReceivedData -> Loc.get("tgws_status_connected", language)
+        isVerifiedRunning -> Loc.get("tgws_status_listening", language)
         isStarting || isRunning -> Loc.get("tgws_status_connecting", language)
         else -> Loc.get("tgws_status_disconnected", language)
     }
@@ -192,14 +183,10 @@ fun TelegramProxyCard(
                     TelegramExpandedContent(
                         context = context,
                         language = language,
-                        isVerifiedRunning = isVerifiedRunning,
-                        isStarting = isStarting,
                         isRunning = isRunning,
                         cfEnabled = cfEnabled,
                         poolSize = poolSize,
                         port = port,
-                        bindIp = bindIp,
-                        secretKey = secretKey,
                         applyMode = applyMode,
                         onApplyModeChange = { applyMode = it },
                         cornerRoundness = cornerRoundness
@@ -285,20 +272,22 @@ internal fun TelegramHeader(
             )
         }
         Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = title,
-            style = (if (expressive) {
-                MaterialTheme.typography.titleLarge
-            } else {
-                MaterialTheme.typography.titleMedium
-            }).copy(
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = title,
+                style = if (expressive) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurface
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         // Ручной split: SplitButtonLayout растягивает ведущую кнопку и съедает
         // заголовок, поэтому собираем две connected-кнопки фиксированного размера.
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -309,22 +298,14 @@ internal fun TelegramHeader(
                 contentColor = accentContent,
                 modifier = Modifier.height(44.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Box(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(MaterialShapes.Cookie9Sided.toShape())
-                            .background(accentContent)
-                    )
                     Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
+                        text = Loc.get(if (isActive) "tgws_stop" else "tgws_start", language),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                 }
@@ -364,22 +345,16 @@ internal fun TelegramHeader(
 internal fun TelegramExpandedContent(
     context: Context,
     language: String = "ru",
-    isVerifiedRunning: Boolean,
-    isStarting: Boolean,
     isRunning: Boolean,
     cfEnabled: Boolean,
     poolSize: Int,
     port: String,
-    bindIp: String,
-    secretKey: String,
     applyMode: String,
     onApplyModeChange: (String) -> Unit,
     cornerRoundness: String
 ) {
-    val portInt = port.toIntOrNull() ?: 1443
-    val secretForUrl = secretKey.trim().takeIf { it.isNotEmpty() } ?: "0".repeat(32)
-    val host = bindIp.trim().takeIf { it.isNotEmpty() } ?: "127.0.0.1"
-    val proxyUrl = "https://t.me/proxy?server=$host&port=$portInt&secret=dd$secretForUrl"
+    val activeLink by ProxyService.activeLink.collectAsStateWithLifecycle()
+    val proxyUrl = activeLink.orEmpty()
 
     Column(
         modifier = Modifier
@@ -392,7 +367,7 @@ internal fun TelegramExpandedContent(
                 if (applyMode == "packages") applyToTelegramPackages(context, proxyUrl, language)
                 else openTelegram(context, proxyUrl)
             },
-            enabled = isRunning,
+            enabled = isRunning && proxyUrl.isNotEmpty(),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
@@ -407,7 +382,7 @@ internal fun TelegramExpandedContent(
             )
         ) {
             Icon(
-                imageVector = Icons.Default.Send,
+                imageVector = Icons.AutoMirrored.Filled.Send,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
@@ -449,6 +424,7 @@ internal fun TelegramExpandedContent(
             language = language
         )
 
+        if (proxyUrl.isEmpty()) return
         Surface(
             onClick = {
                 val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

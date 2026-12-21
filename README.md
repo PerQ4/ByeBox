@@ -15,7 +15,8 @@
 
 | **Version** | **Build** | **Released** | **Download** |
 |:---:|:---:|:---:|:---:|
-| **1.5.5** | `38` | 2026-11-11 | [APK](https://github.com/PerQ4/ByeBox/releases/download/v1.5.5/ByeBox-1.5.5.apk) |
+| **1.5.6** | `41` | 2026-12-21 | [APK](https://github.com/PerQ4/ByeBox/releases/download/v1.5.6/ByeBox-1.5.6.apk) |
+| 1.5.5 | `38` | 2026-11-11 | [APK](https://github.com/PerQ4/ByeBox/releases/download/v1.5.5/ByeBox-1.5.5.apk) |
 | 1.5.6-beta.2 | `40` | 2026-11-23 | [beta APK](https://github.com/PerQ4/ByeBox/releases/tag/v1.5.6-beta.2) |
 | 1.5.6-beta.1 | `39` | 2026-11-11 | [beta APK](https://github.com/PerQ4/ByeBox/releases/tag/v1.5.6-beta.1) |
 | 1.5.4 | `34` | 2026-09-30 | [arm64-v8a APK](https://github.com/PerQ4/ByeBox/releases/tag/v1.5.4) |
@@ -93,11 +94,7 @@ engine of [v2rayNG](https://github.com/2dust/v2rayNG) and
 Grab the latest APK from the [**Releases**](https://github.com/PerQ4/ByeBox/releases) page.
 
 > ℹ️ ByeBox follows the versioning scheme described in [**Versioning**](#-versioning).
-> Latest **stable** release is **`1.5.5`** (`versionCode 38`) — a design-focused release:
-> the Telegram proxy block moved to the top of the home screen, settings presets are now
-> static, buttons use proper stadium shapes, and the updater slides up from the bottom with
-> **Install**, **Skip version** and **Don't show again**. The APK targets `arm64-v8a`
-> (single-ABI build).
+> Latest stable release **`1.5.6`** (`versionCode 41`) fixes stalled Telegram proxy sessions and separates status from the Start/Stop button. The APK targets `arm64-v8a`.
 
 No proxy servers or subscriptions are included — bring your own.
 
@@ -135,11 +132,13 @@ cd ByeBox
 
 # 2. Clone the Telegram WS Proxy module (required by settings.gradle.kts, GPL-3.0)
 git clone https://github.com/amurcanov/tg-ws-proxy-android.git tgwsproxy
+git -C tgwsproxy checkout 540e588d15fbdf806f694fbe0b952ff044d39a07
+git -C tgwsproxy apply ../patches/tgwsproxy-540e588.patch
 
-# 3. (optional) build the native Telegram-proxy library
+# 3. Build the native Telegram-proxy library
 rustup target add aarch64-linux-android armv7-linux-androideabi
 cargo install cargo-ndk
-cargo ndk -t arm64-v8a --platform 24 -o tgwsproxy/app/src/main/jniLibs build --release
+(cd tgwsproxy && cargo ndk -t arm64-v8a --platform 24 -o app/src/main/jniLibs build --release --locked)
 
 # 4. Build
 ./gradlew assembleDebug      # debug
@@ -277,11 +276,7 @@ that apply to you. The software is provided "as is", without warranty of any kin
 Актуальный APK — на странице [**Releases**](https://github.com/PerQ4/ByeBox/releases).
 
 > ℹ️ ByeBox следует схеме версионирования из раздела [**Версионирование**](#-версионирование).
-> Текущий стабильный релиз — **`1.5.5`** (`versionCode 38`) — релиз про дизайн:
-> блок Telegram-прокси поднят вверх главного экрана, пресеты настроек стали статичными,
-> кнопки получили форму стадионов, а апдейтер выезжает снизу шторкой с действиями
-> **Установить**, **Пропустить версию** и **Больше не показывать**. APK рассчитан на
-> `arm64-v8a` (сборка с одним ABI).
+> Стабильная версия **`1.5.6`** (`versionCode 41`) исправляет зависания Telegram-прокси. Статус соединения теперь отображается отдельно от кнопки запуска. APK для `arm64-v8a`.
 
 Серверы, узлы и подписки не входят в поставку — используйте свои.
 
@@ -319,11 +314,13 @@ cd ByeBox
 
 # 2. Клонируем модуль Telegram WS Proxy (требуется settings.gradle.kts, GPL-3.0)
 git clone https://github.com/amurcanov/tg-ws-proxy-android.git tgwsproxy
+git -C tgwsproxy checkout 540e588d15fbdf806f694fbe0b952ff044d39a07
+git -C tgwsproxy apply ../patches/tgwsproxy-540e588.patch
 
-# 3. (необязательно) собираем нативную библиотеку Telegram-прокси
+# 3. Собираем нативную библиотеку Telegram-прокси
 rustup target add aarch64-linux-android armv7-linux-androideabi
 cargo install cargo-ndk
-cargo ndk -t arm64-v8a --platform 24 -o tgwsproxy/app/src/main/jniLibs build --release
+(cd tgwsproxy && cargo ndk -t arm64-v8a --platform 24 -o app/src/main/jniLibs build --release --locked)
 
 # 4. Сборка
 ./gradlew assembleDebug      # debug

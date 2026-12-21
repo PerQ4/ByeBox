@@ -51,4 +51,19 @@ class SemVerTest {
         assertEquals("1.2.0", SemVer(1, 2, 0).toString())
         assertEquals("1.3.0-beta.1", SemVer(1, 3, 0, listOf("beta", "1")).toString())
     }
+
+    @Test fun rejectsMalformedComponents() {
+        for (tag in listOf("1.bad.3", "1..3", "1.2.3.4", "1.2.3-", "1.2.3-beta..1", "1.2147483648")) {
+            assertNull(tag, SemVer.parse(tag))
+        }
+    }
+
+    @Test fun stableRequiresBothStableTagAndReleaseFlag() {
+        val stable = SemVer(1)
+        val beta = SemVer.parse("v1.0.0-beta.1")!!
+        assertTrue(UpdateChannel.STABLE.accepts(stable, false))
+        assertTrue(!UpdateChannel.STABLE.accepts(stable, true))
+        assertTrue(!UpdateChannel.STABLE.accepts(beta, false))
+        assertTrue(UpdateChannel.DEV.accepts(beta, true))
+    }
 }

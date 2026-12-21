@@ -34,7 +34,7 @@ Java_com_amurcanov_tgwsproxy_ByeDpiProxy_jniStartProxy(JNIEnv *env, __attribute_
     char **argv = calloc(argc + 1, sizeof(char *));
     int result = -1;
     if (!argv) {
-        return result;
+        goto cleanup;
     }
 
     for (int i = 0; i < argc; i++) {
@@ -64,15 +64,19 @@ Java_com_amurcanov_tgwsproxy_ByeDpiProxy_jniStartProxy(JNIEnv *env, __attribute_
 
     pthread_mutex_lock(&proxy_mutex);
     proxy_running = 0;
-    // Разрешаем повторный запуск с другой стратегией без перезапуска app.
-    proxy_started = 0;
     server_fd = -1;
     pthread_mutex_unlock(&proxy_mutex);
     LOG(LOG_S, "proxy return code %d", result);
 
 cleanup:
-    for (int i = 0; i < argc; i++) free(argv[i]);
-    free(argv);
+    if (argv) {
+        for (int i = 0; i < argc; i++) free(argv[i]);
+        free(argv);
+    }
+    // A failed argument conversion must also allow the next start.
+    pthread_mutex_lock(&proxy_mutex);
+    proxy_started = 0;
+    pthread_mutex_unlock(&proxy_mutex);
     return result;
 }
 

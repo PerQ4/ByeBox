@@ -370,6 +370,7 @@ fun TgWsProxySettingsContent(
     var byedpiDraft by remember { mutableStateOf(byedpiArgs) }
     LaunchedEffect(byedpiArgs) { byedpiDraft = byedpiArgs }
 
+    var checkingWorker by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
     var poolExpanded by remember { mutableStateOf(false) }
     val installedAppsFlow = remember(viewModel) {
@@ -597,7 +598,7 @@ fun TgWsProxySettingsContent(
             TgwsTextFieldRow(
                 title = Loc.get("tgws_cf_worker_domains", language),
                 value = cfWorkerDomains,
-                onValueChange = { scope.launch { settingsStore.saveCfWorkerDomains(it.trim()) } },
+                onValueChange = { scope.launch { settingsStore.saveCfWorkerDomains(it) } },
                 help = Loc.get("tgws_worker_help", language),
                 top = true,
                 bottom = false,
@@ -624,8 +625,10 @@ fun TgWsProxySettingsContent(
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(
+                        enabled = !checkingWorker,
                         onClick = {
-                            val domain = cfWorkerDomains
+                            val domainsAtStart = cfWorkerDomains
+                            val domain = domainsAtStart
                                 .split(',', ' ', '\n')
                                 .firstOrNull { it.isNotBlank() }
                                 ?.trim()
@@ -640,26 +643,18 @@ fun TgWsProxySettingsContent(
                                 ).show()
                                 return@TextButton
                             }
-                            scope.launch(Dispatchers.IO) {
-                                val ok = try {
-                                    val conn = (java.net.URL("https://$domain/").openConnection()
-                                        as java.net.HttpURLConnection).apply {
-                                        connectTimeout = 8000
-                                        readTimeout = 8000
+                            checkingWorker = true
+                            scope.launch {
+                                try {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        checkWorkerResponse(domain)
                                     }
-                                    conn.responseCode == 426
-                                } catch (_: Throwable) {
-                                    false
-                                }
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(
-                                        context,
-                                        Loc.get(
-                                            if (ok) "tgws_worker_ok" else "tgws_worker_fail",
-                                            language
-                                        ),
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                    if (cfWorkerDomains == domainsAtStart) {
+                                        val key = if (ok) "tgws_worker_ok" else "tgws_worker_fail"
+                                        Toast.makeText(context, Loc.get(key, language), Toast.LENGTH_LONG).show()
+                                    }
+                                } finally {
+                                    checkingWorker = false
                                 }
                             }
                         }
@@ -760,4 +755,20 @@ fun TgWsProxySettingsContent(
             language = language
         )
     }
+}
+
+private fun checkWorkerResponse(domain: String): Boolean = try {
+    val connection = java.net.URL("https://$domain/").openConnection() as java.net.HttpURLConnection
+    try {
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 8000
+        connection.readTimeout = 8000
+        connection.responseCode == 426
+    } finally {
+        connection.disconnect()
+    }
+} catch (_: java.io.IOException) {
+    false
+} catch (_: IllegalArgumentException) {
+    false
 }

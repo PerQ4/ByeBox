@@ -36,6 +36,42 @@ git clone https://github.com/amurcanov/tg-ws-proxy-android.git tgwsproxy
 Если каталога нет, Gradle завершается с явной ошибкой и этой же инструкцией, а не
 непонятным «project directory not found».
 
+### Изменения мобильного ядра TGWS
+
+Для текущего интерфейса ByeBox нужны `ProxyService.activeLink` и `hasReceivedData`.
+В локальной копии TGWS исправления уже внесены. Для восстановления на чистой базе
+`540e588d15fbdf806f694fbe0b952ff044d39a07` используйте патч из основного репозитория.
+
+Из корня ByeBox при установленных NDK r27c, cargo-ndk и Rust target aarch64-linux-android
+выполните следующие команды.
+
+```bash
+cd tgwsproxy
+git checkout 540e588d15fbdf806f694fbe0b952ff044d39a07
+git apply --check ../patches/tgwsproxy-540e588.patch
+git apply ../patches/tgwsproxy-540e588.patch
+cargo test --locked
+ANDROID_NDK_HOME="$HOME/Android/ndk/android-ndk-r27c" cargo ndk -t arm64-v8a --platform 24 -o app/src/main/jniLibs build --release --locked
+cd ..
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+Патч содержит только исходники. Gradle упаковывает готовую `libtgwsproxy.so`.
+При публикации мобильного форка включите пересобранную библиотеку в его коммит.
+
+## Пересборка ByeDPI
+
+Gradle берёт готовую библиотеку из `app/src/main/jniLibs/arm64-v8a/`.
+После правок в `app/src/main/cpp/` пересоберите её из корня проекта на Linux x86_64
+с Android NDK r27c и включите полученную `libbyedpi.so` в тот же коммит.
+
+```bash
+ANDROID_NDK_HOME="$HOME/Android/ndk/android-ndk-r27c" ./build_byedpi.sh
+```
+
+Скрипт собирает только `arm64-v8a`, как задано в `abiFilters`.
+Для проверки без замены библиотеки передайте путь к выходному файлу первым аргументом.
+
 ## 1. Сборка APK
 
 ```bash
@@ -83,7 +119,7 @@ curl -sS -X POST \
 
 # 2.3. Загрузить APK в созданный релиз (подставьте upload_url из ответа).
 # Имя ассета задаётся параметром ?name= — именно его увидит апдейтер.
-UPLOAD_URL="https://uploads.github.com/repos/PerQ4/ByeBox/releases/<ID>/assets?name=byebox-arm64-v8a-release.apk"
+UPLOAD_URL="https://uploads.github.com/repos/PerQ4/ByeBox/releases/<ID>/assets?name=ByeBox-1.2.0.apk"
 curl -sS -X POST \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/vnd.android.package-archive" \
@@ -100,7 +136,7 @@ curl -sS -X POST \
 - [ ] Тег `v<versionName>` совпадает с версией в APK.
 - [ ] В описании релиза есть строка `<!-- byebox:versionCode=N -->`.
 - [ ] Для alpha/beta/rc выставлен флаг **pre-release**.
-- [ ] На релиз загружен `byebox-arm64-v8a-release.apk`.
+- [ ] На релиз загружен `ByeBox-<versionName>.apk`.
 - [ ] Блок версии в `README.md` (Version / Build / Released / Download) обновлён.
 
 ## 4. Важно про переход 9.0 → 1.2.0

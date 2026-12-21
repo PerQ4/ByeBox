@@ -533,10 +533,8 @@ class MainScreenViewModel(
             ConnectionStatus.DISCONNECTED
         }
 
-        viewModelScope.launch {
-            if (_autoCheckUpdates.value && System.currentTimeMillis() >= remindLaterUntil) {
-                applyUpdateResult(UpdateChecker.check(_updateChannel.value))
-            }
+        if (_autoCheckUpdates.value && System.currentTimeMillis() >= remindLaterUntil) {
+            checkForUpdates()
         }
         viewModelScope.launch {
             if (_autoRefreshSubsOnStartup.value) refreshSubscriptions(quick = true)
@@ -558,8 +556,16 @@ class MainScreenViewModel(
         if (_isCheckingUpdate.value) return
         viewModelScope.launch {
             _isCheckingUpdate.value = true
-            val result = UpdateChecker.check(_updateChannel.value)
-            _isCheckingUpdate.value = false
+            val channel = _updateChannel.value
+            val result = try {
+                UpdateChecker.check(channel)
+            } finally {
+                _isCheckingUpdate.value = false
+            }
+            if (channel != _updateChannel.value) {
+                checkForUpdates(showLatest)
+                return@launch
+            }
             applyUpdateResult(result)
             if (showLatest) {
                 when {
@@ -607,13 +613,13 @@ class MainScreenViewModel(
 
     fun setUpdateChannel(channel: UpdateChannel) {
         if (_updateChannel.value == channel) return
+        cancelUpdateDownload()
         _updateChannel.value = channel
         prefs.edit().putString(KEY_UPDATE_CHANNEL, channel.name).apply()
         // Channel change (e.g. dev → stable) may hide the currently offered release.
         if (_updateInfo.value != null) {
-            viewModelScope.launch {
-                applyUpdateResult(UpdateChecker.check(channel))
-            }
+            _updateInfo.value = null
+            checkForUpdates()
         }
     }
 
@@ -623,16 +629,25 @@ class MainScreenViewModel(
         downloadJob = viewModelScope.launch {
             _updateDownload.value = UpdateDownloadState.Downloading(0, info.apkSizeBytes)
             try {
-                val file = UpdateDownloader.download(appContext, info) { done, total ->
-                    _updateDownload.value = UpdateDownloadState.Downloading(done, total)
+                var lastProgress = 0L
+                val file = UpdateDownloader.download(appContext, info, onVerifying = {
+                    withContext(Dispatchers.Main.immediate) {
+                        _updateDownload.value = UpdateDownloadState.Verifying
+                    }
+                }) { done, total ->
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (done != total && now - lastProgress < 100) return@download
+                    lastProgress = now
+                    withContext(Dispatchers.Main.immediate) {
+                        _updateDownload.value = UpdateDownloadState.Downloading(done, total)
+                    }
                 }
-                _updateDownload.value = UpdateDownloadState.Verifying
                 UpdateDownloader.install(appContext, file)
                 _updateDownload.value = UpdateDownloadState.Idle
             } catch (e: kotlinx.coroutines.CancellationException) {
-                _updateDownload.value = UpdateDownloadState.Idle
                 throw e
             } catch (e: Exception) {
+                if (!isActive) return@launch
                 _updateDownload.value = UpdateDownloadState.Error(e.message ?: "download failed")
             }
         }
@@ -1673,7 +1688,7 @@ class MainScreenViewModel(
     }
 
     private fun readBoolean(key: String, fallback: Boolean): Boolean {
-        return prefs.getBoolean(key, fallback) ?: fallback
+        return prefs.getBoolean(key, fallback)
     }
 
     private fun readString(key: String, fallback: String): String {
@@ -1843,17 +1858,17 @@ class MainScreenViewModel(
         )
         _confirmRemoveEnabled.value = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, true)
         _preferIpv6Enabled.value = MmkvManager.decodeSettingsBool(AppConfig.PREF_PREFER_IPV6, false)
-        _tapImpactScale.value = prefs.getFloat("pref_tap_impact_scale", 0.90f) ?: 0.90f
+        _tapImpactScale.value = prefs.getFloat("pref_tap_impact_scale", 0.90f)
         _cornerRoundness.value = prefs.getString("pref_corner_roundness", "expressive") ?: "expressive"
-        _pulseEnabled.value = prefs.getBoolean("pref_pulse_enabled", true) ?: true
-        _glassmorphicBar.value = prefs.getBoolean("pref_glassmorphic_bar", true) ?: true
-        _maxBlurEnabled.value = prefs.getBoolean("pref_max_blur", true) ?: true
+        _pulseEnabled.value = prefs.getBoolean("pref_pulse_enabled", true)
+        _glassmorphicBar.value = prefs.getBoolean("pref_glassmorphic_bar", true)
+        _maxBlurEnabled.value = prefs.getBoolean("pref_max_blur", true)
         _language.value = prefs.getString("pref_language", "system") ?: "system"
         _profiles.value = ProfilePresetManager.loadProfiles(appContext)
         _activeProfileId.value = ProfilePresetManager.getActiveProfileId(appContext)
         _darkThemeStyle.value = readEnum(KEY_DARK_THEME_STYLE, DarkThemeStyle.STANDARD)
-        _compactLayoutEnabled.value = prefs.getBoolean("pref_compact_layout", false) ?: false
-        _showFlagsEnabled.value = prefs.getBoolean("pref_show_flags", true) ?: true
+        _compactLayoutEnabled.value = prefs.getBoolean("pref_compact_layout", false)
+        _showFlagsEnabled.value = prefs.getBoolean("pref_show_flags", true)
         _customDnsServer.value = readString(
             ProfilePresetManager.APPLIED_CUSTOM_DNS, readString("base_custom_dns", "")
         )

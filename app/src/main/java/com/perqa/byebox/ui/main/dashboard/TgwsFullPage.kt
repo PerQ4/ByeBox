@@ -56,7 +56,6 @@ import com.perqa.byebox.ui.main.ConnectionStatus
 import com.perqa.byebox.ui.main.Loc
 import com.perqa.byebox.ui.main.MainScreenViewModel
 import com.perqa.byebox.ui.main.TgWsProxySettingsContent
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -79,23 +78,14 @@ fun TgwsFullPage(
     val settingsStore = remember { SettingsStore(context) }
 
     val isRunning by ProxyService.isRunning.collectAsStateWithLifecycle()
+    val hasReceivedData by ProxyService.hasReceivedData.collectAsStateWithLifecycle()
     val isVerifiedRunning by ProxyService.isVerifiedRunning.collectAsStateWithLifecycle()
     val cfEnabled by settingsStore.cfproxyEnabled.collectAsStateWithLifecycle(initialValue = true)
     val poolSize by settingsStore.poolSize.collectAsStateWithLifecycle(initialValue = 4)
     val port by settingsStore.port.collectAsStateWithLifecycle(initialValue = "1443")
-    val bindIp by settingsStore.bindIp.collectAsStateWithLifecycle(initialValue = "127.0.0.1")
-    val secretKey by settingsStore.secretKey.collectAsStateWithLifecycle(initialValue = "")
 
     var isStarting by remember { mutableStateOf(false) }
     var applyMode by remember { mutableStateOf("packages") }
-
-    LaunchedEffect(Unit) {
-        if (settingsStore.secretKey.first().isBlank()) {
-            val bytes = ByteArray(16)
-            java.security.SecureRandom().nextBytes(bytes)
-            settingsStore.saveSecretKey(bytes.joinToString("") { "%02x".format(it) })
-        }
-    }
 
     LaunchedEffect(isRunning, isVerifiedRunning) {
         if (isVerifiedRunning || !isRunning) isStarting = false
@@ -107,7 +97,8 @@ fun TgwsFullPage(
         else -> ConnectionStatus.DISCONNECTED
     }
     val statusText = when {
-        isVerifiedRunning -> Loc.get("tgws_status_connected", language)
+        isVerifiedRunning && hasReceivedData -> Loc.get("tgws_status_connected", language)
+        isVerifiedRunning -> Loc.get("tgws_status_listening", language)
         isStarting || isRunning -> Loc.get("tgws_status_connecting", language)
         else -> Loc.get("tgws_status_disconnected", language)
     }
@@ -168,7 +159,7 @@ fun TgwsFullPage(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = statusText,
+                        text = Loc.get(if (isActiveVisual) "tgws_stop" else "tgws_start", language),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Black,
                             letterSpacing = 1.sp,
@@ -245,14 +236,10 @@ fun TgwsFullPage(
                 TelegramExpandedContent(
                     context = context,
                     language = language,
-                    isVerifiedRunning = isVerifiedRunning,
-                    isStarting = isStarting,
                     isRunning = isRunning,
                     cfEnabled = cfEnabled,
                     poolSize = poolSize,
                     port = port,
-                    bindIp = bindIp,
-                    secretKey = secretKey,
                     applyMode = applyMode,
                     onApplyModeChange = { applyMode = it },
                     cornerRoundness = cornerRoundness

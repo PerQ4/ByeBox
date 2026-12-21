@@ -64,6 +64,9 @@ enum class UpdateChannel {
     STABLE,
     DEV;
 
+    internal fun accepts(version: SemVer, prerelease: Boolean): Boolean =
+        this == DEV || (!prerelease && version.preRelease.isEmpty())
+
     companion object {
         fun fromPreference(value: String?): UpdateChannel =
             entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: STABLE
@@ -96,10 +99,8 @@ object UpdateChecker {
             for (i in 0 until releases.length()) {
                 val release = releases.optJSONObject(i) ?: continue
                 if (release.optBoolean("draft", false)) continue
-                // STABLE line ignores experimental pre-releases (dev builds).
-                if (channel == UpdateChannel.STABLE && release.optBoolean("prerelease", false)) continue
-
                 val version = SemVer.parse(release.optString("tag_name", "")) ?: continue
+                if (!channel.accepts(version, release.optBoolean("prerelease", false))) continue
                 val code = extractVersionCode(release)
 
                 val better = when {
@@ -120,13 +121,6 @@ object UpdateChecker {
             val release = best ?: return@withContext UpdateCheckResult.Error("no releases")
             val version = bestVersion!!
 
-            val asset = pickApkAsset(release)
-                ?: return@withContext UpdateCheckResult.Error("no apk asset in release")
-            val apkUrl = asset.optString("browser_download_url", "")
-            if (apkUrl.isBlank()) {
-                return@withContext UpdateCheckResult.Error("no apk asset in release")
-            }
-
             val currentCode = BuildConfig.VERSION_CODE
             val currentVersion = SemVer.parse(BuildConfig.VERSION_NAME)
             val isNewer = when {
@@ -135,6 +129,13 @@ object UpdateChecker {
                 else -> false
             }
             if (!isNewer) return@withContext UpdateCheckResult.UpToDate
+
+            val asset = pickApkAsset(release)
+                ?: return@withContext UpdateCheckResult.Error("no apk asset in release")
+            val apkUrl = asset.optString("browser_download_url", "")
+            if (apkUrl.isBlank()) {
+                return@withContext UpdateCheckResult.Error("no apk asset in release")
+            }
 
             val body = release.optString("body", "")
             val notes = body
@@ -258,14 +259,17 @@ data class SemVer(
             if (s.isEmpty()) return null
             if (s.startsWith("v", ignoreCase = true)) s = s.substring(1)
             s = s.substringBefore('+') // drop build metadata
-            val core = s.substringBefore('-')
-            val pre = s.substringAfter('-', "")
-            val parts = core.split('.')
-            val major = parts.getOrNull(0)?.toIntOrNull() ?: return null
-            val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
-            val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
-            val preList = pre.split('.').filter { it.isNotBlank() }
-            return SemVer(major, minor, patch, preList)
+            val parts = s.substringBefore('-').split('.')
+            if (parts.size > 3) return null
+            val numbers = parts.map { part ->
+                if (part.any { it !in '0'..'9' }) return null
+                part.toIntOrNull() ?: return null
+            }
+            val preList = if ('-' in s) s.substringAfter('-').split('.') else emptyList()
+            if (preList.any { !identifier.matches(it) }) return null
+            return SemVer(numbers[0], numbers.getOrElse(1) { 0 }, numbers.getOrElse(2) { 0 }, preList)
         }
+
+        private val identifier = Regex("[A-Za-z0-9-]+")
     }
 }
