@@ -1,15 +1,11 @@
 package com.perqa.byebox.ui.main
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -26,15 +22,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,10 +50,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -84,13 +84,13 @@ fun isTabVisible(id: String, mode: String): Boolean = when (mode) {
 fun MainTabBar(
     selectedTab: String,
     onTabSelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
     scaleFactor: Float = 0.90f,
     glassmorphic: Boolean = true,
     maxBlurEnabled: Boolean = true,
     hazeState: dev.chrisbanes.haze.HazeState? = null,
     language: String = "ru",
     order: List<String> = listOf("main", "proxies", "settings"),
-    modifier: Modifier = Modifier,
     expanded: Boolean = false,
     pinging: Boolean = false,
     onAction: () -> Unit
@@ -98,7 +98,7 @@ fun MainTabBar(
     val tactileFeedback = rememberTactileFeedback(scaleFactor)
     val fastest = selectedTab == "main" && "proxies" in order
     Row(
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+        modifier = modifier.padding(horizontal = if (LocalDensity.current.fontScale > 1.2f) 6.dp else 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -159,6 +159,7 @@ private fun NavigationIsland(
     // (instead of tracking content) which removes the accordion effect.
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
+    val tabPadding = if (density.fontScale > 1.2f) 4.dp else Dimens.tabPillPaddingH
     val activeWidths = remember(order, language, density) {
         order.associateWith { tabId ->
             val label = tabMeta(tabId, language).first
@@ -174,7 +175,7 @@ private fun NavigationIsland(
             )
             with(density) { labelLayout.size.width.toDp() }
                 .let { labelDp ->
-                    (Dimens.tabIconActive + Dimens.tabLabelPadding + labelDp * 1.2f + Dimens.tabPillPaddingH + Dimens.tabPillPaddingH)
+                    (Dimens.tabIconActive + Dimens.tabLabelPadding + labelDp * 1.2f + tabPadding * 2)
                         .coerceAtLeast(Dimens.tabInactiveWidth)
                 }
         }
@@ -279,7 +280,7 @@ private fun NavigationIsland(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .height(Dimens.tabHeight)
-                        .weight(pillWidth.value)
+                        .then(if (density.fontScale > 1.2f && !active) Modifier.width(48.dp) else Modifier.weight(pillWidth.value))
                         .clip(RoundedCornerShape(Dimens.tabBarShape))
                         .background(activeBgColor)
                         .selectable(selected = active, role = Role.Tab) {
@@ -292,7 +293,7 @@ private fun NavigationIsland(
                     Row(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = Dimens.tabPillPaddingH)
+                        modifier = Modifier.padding(horizontal = tabPadding)
                     ) {
                         Icon(
                             imageVector = tab.second,

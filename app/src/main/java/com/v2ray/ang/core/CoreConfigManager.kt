@@ -5,7 +5,6 @@ import android.text.TextUtils
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonPrimitive
-import com.perqa.byebox.data.TunStackMapping
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.ConfigResult
 import com.v2ray.ang.dto.CoreConfigContext
@@ -61,7 +60,8 @@ object CoreConfigManager {
             val configContext = CoreConfigContextBuilder.build(context, guid)
                 ?: return ConfigResult(status = false, guid = guid, errorMessage = "Failed to build config context")
             if (configContext.isCustom) {
-                return buildV2rayCustomConfig(configContext)
+                val probe = JsonUtil.parseString(MmkvManager.decodeServerRaw(guid))?.let(CustomProfile::probeConfig)
+                return ConfigResult(status = probe != null, guid = guid, content = probe.orEmpty())
             }
             val v2rayConfig = buildUnifiedConfig(configContext)
             postProcessForSpeedtest(v2rayConfig)
@@ -84,8 +84,8 @@ object CoreConfigManager {
         val context = configContext.context
         val raw = MmkvManager.decodeServerRaw(configContext.guid)
             ?: return ConfigResult(status = false, guid = configContext.guid, errorMessage = "Custom config is empty")
-        val result = ConfigResult(true, configContext.guid, raw)
-        val json = JsonUtil.parseString(raw) ?: return result
+        val json = JsonUtil.parseString(raw)?.let(XrayRuntimeConfig::normalize)
+            ?: return ConfigResult(false, configContext.guid, errorMessage = "Invalid custom JSON")
 
         // Custom profiles bypass the generated templates, so the traffic statistics
         // section has to be injected here — otherwise the core counts no outbound
@@ -93,7 +93,7 @@ object CoreConfigManager {
         applyCustomTrafficStats(json)
 
         if (!needTun()) {
-            return ConfigResult(true, configContext.guid, JsonUtil.toJsonPretty(json) ?: raw)
+            return ConfigResult(true, configContext.guid, json.toString())
         }
 
         // Check whether package names need to be replaced with UIDs
@@ -114,45 +114,11 @@ object CoreConfigManager {
             }
         }
 
-        // check if tun inbound exists
-        val inboundsJson = json.get("inbounds")?.takeIf { it.isJsonArray }?.asJsonArray
-            ?: JsonArray().also { json.add("inbounds", it) }
-        val tunNotExists = inboundsJson.none { elem ->
-            elem.isJsonObject && elem.asJsonObject.get("protocol")
-                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
-                ?.asString == "tun"
+        CustomProfile.configureTun(json, SettingsManager.getVpnMtu()) {
+            val template = initV2rayConfig(configContext).inbounds.first { it.protocol == "tun" }
+            checkNotNull(JsonUtil.parseString(JsonUtil.toJson(template)))
         }
-
-        if (tunNotExists) {
-            // Detect the inbound tag referenced by routing rules (e.g. "tun-in", "tun")
-            // so the injected tun inbound matches what the config expects.
-            val rulesJson = json.get("routing")
-                ?.takeIf { it.isJsonObject }?.asJsonObject
-                ?.get("rules")?.takeIf { it.isJsonArray }?.asJsonArray
-            val referencedInboundTags = rulesJson?.mapNotNull { elem ->
-                val rule = elem as? JsonObject ?: return@mapNotNull null
-                (rule.get("inboundTag") as? JsonArray)
-                    ?.mapNotNull { it.takeIf { t -> t.isJsonPrimitive }?.asJsonPrimitive?.asString }
-            }?.flatten().orEmpty()
-
-            val tunTag = referencedInboundTags
-                .firstOrNull { it.contains("tun", ignoreCase = true) }
-                ?: referencedInboundTags.firstOrNull()
-                ?: "tun"
-
-            val templateConfig = initV2rayConfig(configContext)
-            templateConfig.inbounds.firstOrNull { it.tag == "tun" }?.let { inboundTun ->
-                inboundTun.settings?.mtu = SettingsManager.getVpnMtu()
-                val jsonInbound = JsonUtil.toJson(inboundTun).let { raw ->
-                    val obj = JsonUtil.parseString(raw)!!.asJsonObject
-                    obj.addProperty("tag", tunTag)
-                    obj.toString()
-                }
-                inboundsJson.add(JsonUtil.parseString(jsonInbound))
-            }
-        }
-
-        return JsonUtil.toJsonPretty(json)?.let { ConfigResult(true, configContext.guid, it) } ?: result
+        return ConfigResult(true, configContext.guid, json.toString())
     }
 
     /**
@@ -191,6 +157,11 @@ object CoreConfigManager {
             )
         }
 
+        // A failed conversion used to leave freedom as the default outbound.
+        // Never start or report a successful probe with the primary proxy missing.
+        check(AppConfig.TAG_PROXY in existingTags || AppConfig.TAG_PROXY in policyGroupBalancerTags) {
+            "Cannot build primary proxy"
+        }
         // User routing rules (policyGroupBalancerTags rewrites TAG_PROXY→balancer when main is POLICYGROUP).
         configureRouting(configContext, v2rayConfig, policyGroupBalancerTags)
         configureFakeDns(v2rayConfig)
@@ -305,6 +276,7 @@ object CoreConfigManager {
         val chainOutbounds = resolvedOutbound.resolvedProfiles
             .mapNotNull { convertProfile2Outbound(it) }
             .toMutableList()
+        require(chainOutbounds.size == resolvedOutbound.resolvedProfiles.size) { "Invalid proxy chain hop" }
         if (chainOutbounds.isEmpty()) {
             LogUtil.w(AppConfig.TAG, "PROXYCHAIN resolved outbound '${resolvedOutbound.tag}' has no valid profiles, skipping")
             return
@@ -426,7 +398,8 @@ object CoreConfigManager {
         v2rayConfig.fakedns = null
         v2rayConfig.stats = null
         v2rayConfig.policy = null
-        v2rayConfig.outbounds.forEach { key -> key.mux = null }
+        v2rayConfig.observatory = null
+        v2rayConfig.burstObservatory = null
     }
 
     /**
@@ -436,7 +409,7 @@ object CoreConfigManager {
         return ConfigResult(
             status = true,
             guid = configContext.guid,
-            content = JsonUtil.toJsonPretty(v2rayConfig) ?: ""
+            content = XrayRuntimeConfig.generated(v2rayConfig)
         )
     }
 
@@ -539,10 +512,6 @@ object CoreConfigManager {
         if (needTun()) {
             val inboundTun = v2rayConfig.inbounds.firstOrNull { e -> e.tag == "tun" }
             inboundTun?.settings?.mtu = SettingsManager.getVpnMtu()
-            // Стек TUN: gVisor работает в userspace, system использует ядро Android.
-            // В ядре это поле называется noKernelTun (инвертированная логика).
-            inboundTun?.settings?.noKernelTun =
-                TunStackMapping.toNoKernelTun(SettingsManager.getTunStack())
             inboundTun?.sniffing = inbound1.sniffing
         }
     }
@@ -551,7 +520,7 @@ object CoreConfigManager {
      * Enable fake DNS when local DNS and fake DNS are both enabled.
      */
     private fun configureFakeDns(v2rayConfig: V2rayConfig) {
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED) == true
+        if (SettingsManager.useLocalDns()
             && MmkvManager.decodeSettingsBool(AppConfig.PREF_FAKE_DNS_ENABLED) == true
         ) {
             v2rayConfig.fakedns = listOf(V2rayConfig.FakednsBean())
@@ -600,15 +569,14 @@ object CoreConfigManager {
      * Configure local DNS inbounds, outbounds, and routing rules.
      */
     private fun configureLocalDns(v2rayConfig: V2rayConfig) {
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED) != true) {
+        if (!SettingsManager.useLocalDns()) {
             return
         }
 
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_FAKE_DNS_ENABLED) == true) {
-            val geositeCn = arrayListOf(AppConfig.GEOSITE_CN)
             val proxyDomain = collectUserRuleDomainsByTag(AppConfig.TAG_PROXY)
             val directDomain = collectUserRuleDomainsByTag(AppConfig.TAG_DIRECT)
-            val finalDomain = geositeCn.plus(proxyDomain).plus(directDomain).distinct()
+            val finalDomain = (proxyDomain + directDomain).distinct()
             // fakedns with all domains to make it always top priority
             v2rayConfig.dns?.servers?.add(
                 0,
@@ -680,6 +648,7 @@ object CoreConfigManager {
             return
         }
 
+        CustomProfile.tagAnonymousProxies(json)
         if (json.get("stats")?.isJsonObject != true) {
             json.add("stats", JsonObject())
         }
@@ -715,8 +684,13 @@ object CoreConfigManager {
         }
 
         // domestic DNS
-        val domesticDns = SettingsManager.getDomesticDnsServers()
         val directDomain = collectUserRuleDomainsByTag(AppConfig.TAG_DIRECT)
+        val configuredDns = SettingsManager.getDomesticDnsServers()
+        // The inherited default is AliDNS. Use Android's resolver
+        // for local/Russian direct routes, keeping explicit DNS overrides.
+        val domesticDns = if ("geosite:category-ru" in directDomain &&
+            configuredDns == listOf(AppConfig.DNS_DIRECT)
+        ) listOf("localhost") else configuredDns
         val isCnRoutingMode = directDomain.contains(AppConfig.GEOSITE_CN)
         val cnRegionFilter = { domain: String ->
             domain.startsWith("geosite:") && (domain.endsWith("-cn") || domain.endsWith("@cn"))
@@ -946,59 +920,14 @@ object CoreConfigManager {
             appendRoutingUserRule(configContext, key, v2rayConfig, policyGroupBalancerTags)
         }
 
-        // Custom DIRECT rules override
-        val directRulesStr = MmkvManager.decodeSettingsString("pref_custom_direct_rules", "") ?: ""
-        if (directRulesStr.isNotBlank()) {
-            val domains = ArrayList<String>()
-            val ips = ArrayList<String>()
-            directRulesStr.split(',', '\n', '\r', ';', ' ', '\t')
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .forEach { rule ->
-                    if (rule.firstOrNull()?.isDigit() == true || rule.contains(':')) {
-                        ips.add(rule)
-                    } else {
-                        domains.add(rule)
-                    }
-                }
-            if (domains.isNotEmpty() || ips.isNotEmpty()) {
-                v2rayConfig.routing.rules.add(
-                    0, V2rayConfig.RoutingBean.RulesBean(
-                        outboundTag = AppConfig.TAG_DIRECT,
-                        domain = if (domains.isNotEmpty()) domains else null,
-                        ip = if (ips.isNotEmpty()) ips else null
-                    )
-                )
-            }
-        }
-
-        // Custom PROXY rules override
-        val proxyRulesStr = MmkvManager.decodeSettingsString("pref_custom_proxy_rules", "") ?: ""
-        if (proxyRulesStr.isNotBlank()) {
-            val domains = ArrayList<String>()
-            val ips = ArrayList<String>()
-            proxyRulesStr.split(',', '\n', '\r', ';', ' ', '\t')
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .forEach { rule ->
-                    if (rule.firstOrNull()?.isDigit() == true || rule.contains(':')) {
-                        ips.add(rule)
-                    } else {
-                        domains.add(rule)
-                    }
-                }
-            val proxyTag = policyGroupBalancerTags[AppConfig.TAG_PROXY]
-            if (domains.isNotEmpty() || ips.isNotEmpty()) {
-                v2rayConfig.routing.rules.add(
-                    0, V2rayConfig.RoutingBean.RulesBean(
-                        outboundTag = if (proxyTag != null) null else AppConfig.TAG_PROXY,
-                        balancerTag = proxyTag,
-                        domain = if (domains.isNotEmpty()) domains else null,
-                        ip = if (ips.isNotEmpty()) ips else null
-                    )
-                )
-            }
-        }
+        val proxy = CustomRouting.rules(
+            MmkvManager.decodeSettingsString("pref_custom_proxy_rules"),
+            AppConfig.TAG_PROXY, policyGroupBalancerTags[AppConfig.TAG_PROXY]
+        )
+        val direct = CustomRouting.rules(
+            MmkvManager.decodeSettingsString("pref_custom_direct_rules"), AppConfig.TAG_DIRECT
+        )
+        v2rayConfig.routing.rules.addAll(0, proxy + direct)
     }
 
     /**

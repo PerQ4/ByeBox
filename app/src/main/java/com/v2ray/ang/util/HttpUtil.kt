@@ -4,6 +4,7 @@ import android.os.Build
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.LOOPBACK
 import com.v2ray.ang.dto.UrlContentRequest
+import com.v2ray.ang.handler.isHwidLimitReached
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -184,7 +185,11 @@ object HttpUtil {
             }
 
             client.newCall(requestBuilder.build()).execute().use { response ->
+                val headers = response.headers.associate { it.first to it.second }
                 when {
+                    // A device-limit response can be a 403, an empty body or a list of dummy nodes.
+                    !request.hwid.isNullOrBlank() && isHwidLimitReached(headers) -> return "" to headers
+
                     response.isRedirect -> {
                         val location = response.header("Location")
                         if (location.isNullOrEmpty()) {
@@ -197,14 +202,7 @@ object HttpUtil {
                         continue
                     }
 
-                    response.isSuccessful -> {
-                        val body = response.body?.string() ?: ""
-                        val headersMap = mutableMapOf<String, String>()
-                        response.headers.forEach { (name, value) ->
-                            headersMap[name] = value
-                        }
-                        return Pair(body, headersMap)
-                    }
+                    response.isSuccessful -> return response.body?.string().orEmpty() to headers
 
                     else -> {
                         throw IOException("Request failed with status code ${response.code}")

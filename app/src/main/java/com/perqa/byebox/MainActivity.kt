@@ -3,12 +3,10 @@ package com.perqa.byebox
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.graphics.drawable.Icon
 import android.graphics.Color
 import android.net.VpnService
 import android.os.Bundle
 import android.provider.Settings
-import android.app.StatusBarManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,17 +28,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
+import com.v2ray.ang.util.MessageUtil
 import android.Manifest
-import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.perqa.byebox.R
 import com.perqa.byebox.core.AppLogger
+import com.perqa.byebox.core.SessionStatsManager
+import com.perqa.byebox.controls.QuickControls
 import com.perqa.byebox.core.UpdateCheckScheduler
-import com.perqa.byebox.service.ByeBoxTileService
 import com.perqa.byebox.ui.main.MainUiState
 import com.perqa.byebox.ui.main.effectiveShareLink
 import com.v2ray.ang.AppConfig
@@ -74,6 +72,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var lastRuntimeSignature: String? = null
+    private var externalProfileRevision = QuickControls.profileRevision
 
     private val vpnPrepareLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -120,13 +119,19 @@ class MainActivity : ComponentActivity() {
                                 MmkvManager.decodeSettingsBool(AppConfig.PREF_TILE_VPN_RUNNING, false)
                         if (isServiceRunning) {
                             val runtimeSignature = state.runtimeSignature()
-                            if (lastRuntimeSignature == null) {
+                            // A widget/tile change already dispatched a restart, even if the
+                            // activity was stopped while the service applied the new profile.
+                            if (lastRuntimeSignature == null || externalProfileRevision != QuickControls.profileRevision) {
+                                externalProfileRevision = QuickControls.profileRevision
                                 lastRuntimeSignature = runtimeSignature
                             } else if (lastRuntimeSignature != runtimeSignature) {
                                 lastRuntimeSignature = runtimeSignature
-                                CoreServiceManager.stopVService(this@MainActivity)
-                                delay(500)
-                                requestStartVpn()
+                                if (state.vpnModeEnabled && VpnService.prepare(this@MainActivity) != null) {
+                                    CoreServiceManager.stopVService(this@MainActivity)
+                                    requestStartVpn()
+                                } else {
+                                    MessageUtil.sendMsg2Service(this@MainActivity, AppConfig.MSG_STATE_RESTART, "")
+                                }
                             }
                         } else {
                             lastRuntimeSignature = null
@@ -223,7 +228,7 @@ class MainActivity : ComponentActivity() {
                     AppLogger.warn("MainActivity", "Ignored external ACTION_TOGGLE_VPN intent")
                     return
                 }
-                val isRunning = MmkvManager.decodeSettingsBool(AppConfig.PREF_TILE_VPN_RUNNING, false)
+                val isRunning = SessionStatsManager.isRunning(this)
                 handleVpnToggle(connect = !isRunning)
             }
             ACTION_CHECK_UPDATES -> {
@@ -273,29 +278,6 @@ class MainActivity : ComponentActivity() {
                 Loc.get("toast_vpn_settings_fail", viewModel.uiState.value.language),
                 Toast.LENGTH_SHORT
             ).show()
-        }
-    }
-
-    fun requestQuickSettingsTile() {
-        val language = viewModel.uiState.value.language
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val statusBarManager = getSystemService(StatusBarManager::class.java)
-            val componentName = ComponentName(this, ByeBoxTileService::class.java)
-            statusBarManager.requestAddTileService(
-                componentName,
-                getString(R.string.app_name),
-                Icon.createWithResource(this, R.drawable.ic_notification_on),
-                mainExecutor
-            ) { result ->
-                val message = when (result) {
-                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> Loc.get("tile_added", language)
-                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> Loc.get("tile_already_added", language)
-                    else -> Loc.get("tile_add_hint", language)
-                }
-                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-            }
-        } else {
-            Toast.makeText(this, Loc.get("tile_add_manual", language), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -361,7 +343,6 @@ private fun MainUiState.runtimeSignature(): String {
         lanBypassEnabled,
         appRoutingMode.name,
         appRoutingPackages,
-        tunStack.name,
         vpnModeEnabled,
         socksPort,
         proxySharingEnabled,
@@ -369,7 +350,6 @@ private fun MainUiState.runtimeSignature(): String {
         fakeDnsEnabled,
         fragmentEnabled,
         ipv6Enabled,
-        startOnBootEnabled,
         sniffingEnabled,
         preferIpv6Enabled,
         logLevel,

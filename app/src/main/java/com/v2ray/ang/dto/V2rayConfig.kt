@@ -49,11 +49,7 @@ data class V2rayConfig(
 
             var mtu: Int? = null,
 
-            /**
-             * Принудительно включить сетевой стек gVisor вместо системного.
-             * Соответствует полю `noKernelTun` в TUN-инбаунде ядра Xray:
-             * true — трафик обрабатывает gVisor в userspace, false — ядро Android.
-             */
+            // Retained for old JSON exports. The current Android core ignores this option.
             var noKernelTun: Boolean? = null
         ) {
             data class SocksAccountBean(
@@ -81,6 +77,15 @@ data class V2rayConfig(
         data class OutSettingsBean(
             var vnext: List<VnextBean>? = null,
             var servers: List<ServersBean>? = null,
+            // Xray's flat outbound schema. Nested fields above are retained for legacy imports.
+            var id: String? = null,
+            var encryption: String? = null,
+            var security: String? = null,
+            var flow: String? = null,
+            var method: String? = null,
+            var password: String? = null,
+            var user: String? = null,
+            var pass: String? = null,
             /*Blackhole*/
             var response: Response? = null,
             /*DNS*/
@@ -355,7 +360,7 @@ data class V2rayConfig(
                 || protocol.equals(EConfigType.HTTP.name, true)
                 || protocol.equals(EConfigType.TROJAN.name, true)
             ) {
-                return settings?.servers?.firstOrNull()?.address
+                return settings?.servers?.firstOrNull()?.address ?: settings?.address as? String
             } else if (protocol.equals(EConfigType.WIREGUARD.name, true)) {
                 return settings?.peers?.firstOrNull()?.endpoint?.substringBeforeLast(":")
             } else if (protocol.equals(EConfigType.HYSTERIA2.name, true)
@@ -376,7 +381,7 @@ data class V2rayConfig(
                 || protocol.equals(EConfigType.HTTP.name, true)
                 || protocol.equals(EConfigType.TROJAN.name, true)
             ) {
-                return settings?.servers?.firstOrNull()?.port
+                return settings?.servers?.firstOrNull()?.port ?: settings?.port
             } else if (protocol.equals(EConfigType.WIREGUARD.name, true)) {
                 return settings?.peers?.firstOrNull()?.endpoint?.substringAfterLast(":")?.toInt()
             } else if (protocol.equals(EConfigType.HYSTERIA2.name, true)

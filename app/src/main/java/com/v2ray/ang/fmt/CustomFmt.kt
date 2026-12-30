@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.v2ray.ang.core.CoreOutboundBuilder
+import com.v2ray.ang.core.XrayRuntimeConfig
 import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
@@ -57,16 +58,28 @@ object CustomFmt : FmtBase() {
         config.server = outbound.getServerAddress()
         config.serverPort = outbound.getServerPort()?.toString()
 
-        // Credentials / protocol users
-        outbound.settings?.vnext?.firstOrNull()?.users?.firstOrNull()?.let { user ->
-            config.password = user.id.takeIf { it.isNotBlank() }
-            config.method = user.security?.takeIf { it.isNotBlank() }
-            config.flow = user.flow?.takeIf { it.isNotBlank() }
-        }
-        outbound.settings?.servers?.firstOrNull()?.let { server ->
-            config.password = server.password?.takeIf { it.isNotBlank() }
-            config.method = server.method?.takeIf { it.isNotBlank() }
-            config.flow = server.flow?.takeIf { it.isNotBlank() }
+        outbound.settings?.let { settings ->
+            val account = settings.vnext?.firstOrNull()?.users?.firstOrNull()
+            val server = settings.servers?.firstOrNull()
+            val auth = server?.users?.firstOrNull()
+            when (configType) {
+                EConfigType.VLESS, EConfigType.VMESS -> {
+                    config.password = settings.id ?: account?.id
+                    config.method = if (configType == EConfigType.VLESS) {
+                        settings.encryption ?: account?.encryption ?: "none"
+                    } else settings.security ?: account?.security
+                    config.flow = settings.flow ?: account?.flow
+                }
+                EConfigType.SOCKS, EConfigType.HTTP -> {
+                    config.username = settings.user ?: auth?.user
+                    config.password = settings.pass ?: auth?.pass
+                }
+                else -> {
+                    config.password = settings.password ?: server?.password
+                    config.method = settings.method ?: server?.method
+                    config.flow = settings.flow ?: server?.flow
+                }
+            }
         }
 
         val stream = outbound.streamSettings ?: return config
@@ -155,7 +168,7 @@ object CustomFmt : FmtBase() {
             .setPrettyPrinting()
             .disableHtmlEscaping()
             .create()
-            .toJson(root)
+            .toJson(XrayRuntimeConfig.normalize(root))
     }
 
     private fun detectConfigType(protocol: String): EConfigType? = when (protocol.lowercase()) {

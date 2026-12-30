@@ -102,20 +102,15 @@ object XrayConfigGenerator {
     }
 
     private fun vlessOutbound(config: ProxyConfig): JSONObject {
-        val vnext = JSONObject()
+        val settings = JSONObject()
             .put("address", config.address)
             .put("port", config.port)
-            .put("users", JSONArray().put(
-                JSONObject()
-                    .put("id", config.uuid)
-                    .put("encryption", "none")
-                    .apply {
-                        val flowValue = config.flow ?: if (config.security == "reality") "xtls-rprx-vision" else null
-                        flowValue?.let { put("flow", it) }
-                    }
-            ))
-
-        val settings = JSONObject().put("vnext", JSONArray().put(vnext))
+            .put("id", config.uuid)
+            .put("encryption", "none")
+            .apply {
+                val flow = config.flow ?: if (config.security == "reality") "xtls-rprx-vision" else null
+                flow?.let { put("flow", it) }
+            }
 
         val streamSettings = JSONObject()
         putStreamSettings(streamSettings, config)
@@ -128,16 +123,11 @@ object XrayConfigGenerator {
     }
 
     private fun vmessOutbound(config: ProxyConfig): JSONObject {
-        val vnext = JSONObject()
+        val settings = JSONObject()
             .put("address", config.address)
             .put("port", config.port)
-            .put("users", JSONArray().put(
-                JSONObject()
-                    .put("id", config.uuid)
-                    .put("security", config.security?.takeIf { it != "tls" } ?: "auto")
-            ))
-
-        val settings = JSONObject().put("vnext", JSONArray().put(vnext))
+            .put("id", config.uuid)
+            .put("security", config.security?.takeIf { it != "tls" } ?: "auto")
 
         val streamSettings = JSONObject()
         putStreamSettings(streamSettings, config)
@@ -150,12 +140,10 @@ object XrayConfigGenerator {
     }
 
     private fun trojanOutbound(config: ProxyConfig): JSONObject {
-        val server = JSONObject()
+        val settings = JSONObject()
             .put("address", config.address)
             .put("port", config.port)
             .put("password", config.uuid)
-
-        val settings = JSONObject().put("servers", JSONArray().put(server))
 
         val streamSettings = JSONObject()
         putStreamSettings(streamSettings, config, forceTls = true)
@@ -172,13 +160,11 @@ object XrayConfigGenerator {
         val method = parts.getOrNull(0)?.ifBlank { "chacha20-ietf-poly1305" } ?: "chacha20-ietf-poly1305"
         val password = parts.getOrNull(1).orEmpty()
 
-        val server = JSONObject()
+        val settings = JSONObject()
             .put("address", config.address)
             .put("port", config.port)
             .put("method", method)
             .put("password", password)
-
-        val settings = JSONObject().put("servers", JSONArray().put(server))
 
         return JSONObject()
             .put("protocol", "shadowsocks")

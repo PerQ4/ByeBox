@@ -86,7 +86,7 @@ fun DashboardScreen(
                 onManageClick = onNavigateToManager
             )
         }
-        Spacer(Modifier.height(100.dp).navigationBarsPadding())
+        Spacer(Modifier.navigationBarsPadding().height(100.dp))
     }
 }
 

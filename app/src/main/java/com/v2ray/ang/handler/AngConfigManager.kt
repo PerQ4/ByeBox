@@ -6,6 +6,7 @@ import android.text.TextUtils
 import com.v2ray.ang.AppConfig
 import com.perqa.byebox.R
 import com.v2ray.ang.core.CoreConfigManager
+import com.v2ray.ang.dto.SubscriptionIssue
 import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.dto.UrlContentRequest
 import com.v2ray.ang.dto.entities.ProfileItem
@@ -1002,7 +1003,7 @@ object AngConfigManager {
                         proxyPassword = proxyPassword
                     )
                 )
-                if (pair.first.isNotEmpty()) {
+                if (pair.first.isNotBlank() || isHwidLimitReached(pair.second)) {
                     if (attempt > 0) {
                         LogUtil.i(AppConfig.TAG, "Subscription fetched on attempt ${attempt + 1}")
                     }
@@ -1018,7 +1019,7 @@ object AngConfigManager {
                 LogUtil.w(
                     AppConfig.TAG,
                     "Subscription fetch attempt ${attempt + 1}/$attempts failed" +
-                        (if (code != null) " (HTTP $code)" else "") + ": ${e.message}"
+                        (if (code != null) " (HTTP $code)" else "") + " (${e.javaClass.simpleName})"
                 )
                 if (!transient) return null
             }
@@ -1078,7 +1079,6 @@ object AngConfigManager {
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
-            LogUtil.i(AppConfig.TAG, url)
             val userAgent = it.subscription.userAgent
             // HWID: auto-generate once and persist, so Remnawave/XTLS panels see a
             // stable device id across updates instead of a fresh one every time.
@@ -1087,7 +1087,6 @@ object AngConfigManager {
                 hwid = java.util.UUID.randomUUID().toString()
                 it.subscription.hwid = hwid
                 MmkvManager.encodeSubscription(it.guid, it.subscription)
-                LogUtil.i(AppConfig.TAG, "HWID auto-generated for ${it.subscription.remarks}: $hwid")
             }
             val proxyUsername = SettingsManager.getSocksUsername()
             val proxyPassword = SettingsManager.getSocksPassword()
@@ -1099,66 +1098,26 @@ object AngConfigManager {
             // UA-цепочка: если пользователь задал свой UA — используем только
             // его и не делаем лишних запросов. Иначе основной Happ, а при
             // отказе — v2rayNG (некоторые панели отвечают 500 на Happ).
-            val defaultUa = AppConfig.DEFAULT_SUBSCRIPTION_USER_AGENT
-            val userAgentCandidates = subscriptionUserAgentCandidates(userAgent)
-
-            var responsePair: Pair<String, Map<String, String>>? = null
-            var successfulUserAgent = userAgent?.takeIf { it.isNotBlank() } ?: defaultUa
-            for ((index, candidate) in userAgentCandidates.withIndex()) {
-                if (index == 0) {
-                    // Основной UA сначала пробуем через локальный прокси, как
-                    // раньше; запасные — сразу напрямую, чтобы не терять время.
-                    responsePair = fetchSubscriptionWithRetries(
-                        url = url,
-                        userAgent = candidate,
-                        hwid = hwid,
-                        viaProxy = true,
-                        attempts = 1,
-                        proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
-                    )
-                }
-                if (responsePair == null || responsePair.first.isEmpty()) {
-                    responsePair = fetchSubscriptionWithRetries(
-                        url = url,
-                        userAgent = candidate,
-                        hwid = hwid,
-                        viaProxy = false,
-                        attempts = retries,
-                        proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
-                    )
-                }
-                val fetched = responsePair
-                if (fetched != null && fetched.first.isNotEmpty()) {
-                    successfulUserAgent = candidate
-                    if (index > 0) {
-                        LogUtil.i(AppConfig.TAG, "Subscription fetched with fallback UA: $candidate")
-                    }
-                    break
-                }
-            }
-            val fetchedSubscription = responsePair
-            if (fetchedSubscription == null || fetchedSubscription.first.isEmpty()) {
-                return SubscriptionUpdateResult(failureCount = 1)
-            }
-
-            var configText = fetchedSubscription.first
-            var headers = fetchedSubscription.second
-            var parsedCount = 0
-
-            // Remnawave/XTLS HWID: a panel with HWID Device Limit reports
-            // x-hwid-max-devices-reached: true and returns dummy nodes instead of
-            // real configs. Don't overwrite existing servers with those dummies.
-            // Проверяем ДО expanded-запроса и парсинга.
-            if (isHwidLimitReached(headers)) {
-                it.subscription.announce = hwidLimitMessage(configText)
-                LogUtil.e(
-                    AppConfig.TAG,
-                    "Update subscription: HWID device limit reached for ${it.subscription.url} - ${it.subscription.announce}"
+            val fetched = selectSubscriptionResponse(subscriptionUserAgentCandidates(userAgent)) { agent, viaProxy ->
+                fetchSubscriptionWithRetries(
+                    url = url,
+                    userAgent = agent,
+                    hwid = hwid,
+                    viaProxy = viaProxy,
+                    attempts = if (viaProxy) 1 else retries,
+                    proxyUsername = proxyUsername,
+                    proxyPassword = proxyPassword
                 )
-                return SubscriptionUpdateResult(failureCount = 1)
+            } ?: return SubscriptionUpdateResult(failureCount = 1)
+            if (fetched.issue != null) {
+                LogUtil.w(AppConfig.TAG, "Subscription update stopped: ${fetched.issue}")
+                return SubscriptionUpdateResult(failureCount = 1, issue = fetched.issue)
             }
+
+            val successfulUserAgent = fetched.userAgent
+            var configText = fetched.body
+            var headers = fetched.headers
+            var parsedCount = 0
 
             // QRATOR/Mantaray panels report subscriptions-expand-now: 1 to signal that a
             // full-content (JSON config array) form is available. Request it with an UA that
@@ -1191,7 +1150,7 @@ object AngConfigManager {
                         )
                     )
                 } catch (e: Exception) {
-                    LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: expanded fetch proxy not ready", e)
+                    LogUtil.w(AppConfig.TAG, "Expanded subscription proxy unavailable (${e.javaClass.simpleName})")
                     null
                 } ?: try {
                     HttpUtil.getUrlContentAndHeaders(
@@ -1203,18 +1162,15 @@ object AngConfigManager {
                         )
                     )
                 } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to fetch expanded content", e)
+                    LogUtil.w(AppConfig.TAG, "Expanded subscription unavailable (${e.javaClass.simpleName})")
                     null
                 }
-                if (expandedResponse != null && expandedResponse.first.isNotEmpty()) {
-                    if (isHwidLimitReached(expandedResponse.second)) {
-                        it.subscription.announce = hwidLimitMessage(expandedResponse.first)
-                        LogUtil.e(
-                            AppConfig.TAG,
-                            "Update subscription: HWID device limit reached (expanded) for ${it.subscription.url} - ${it.subscription.announce}"
-                        )
-                        return SubscriptionUpdateResult(failureCount = 1)
-                    }
+                if (expandedResponse != null && isHwidLimitReached(expandedResponse.second)) {
+                    return SubscriptionUpdateResult(failureCount = 1, issue = SubscriptionIssue.DEVICE_LIMIT)
+                }
+                if (expandedResponse != null && expandedResponse.first.isNotBlank() &&
+                    !isSubscriptionWebPage(expandedResponse.first)
+                ) {
                     LogUtil.i(AppConfig.TAG, "Subscription expanded: ${expandedResponse.first.length} bytes")
                     parsedCount = parseConfigViaSub(expandedResponse.first, it.guid, false)
                     if (parsedCount > 0) {
@@ -1417,7 +1373,7 @@ object AngConfigManager {
                 return SubscriptionUpdateResult(failureCount = 1)
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to update config via subscription", e)
+            LogUtil.e(AppConfig.TAG, "Subscription update failed (${e.javaClass.simpleName})")
             return SubscriptionUpdateResult(failureCount = 1)
         }
     }
@@ -1487,23 +1443,6 @@ object AngConfigManager {
     }
 
     /**
-     * True when the panel reported that the HWID device limit is reached and
-     * the body contains dummy nodes instead of real configs.
-     */
-    private fun isHwidLimitReached(headers: Map<String, String>): Boolean {
-        return headers.entries
-            .firstOrNull { it.key.equals("x-hwid-max-devices-reached", ignoreCase = true) }
-            ?.value
-            ?.trim() == "true"
-    }
-
-    /** Human-readable message for the HWID device limit case. */
-    private fun hwidLimitMessage(configText: String): String {
-        return extractHwidDummyRemark(configText)?.takeIf { it.isNotBlank() }
-            ?: "Слишком много устройств: освободите слот в боте («Настройка» → «Сессии») или докупите устройства"
-    }
-
-    /**
      * Merges subscription headers case-insensitively. Values from [override]
      * win over [base] with the same header name in any letter case.
      */
@@ -1518,29 +1457,6 @@ object AngConfigManager {
             merged[key] = value
         }
         return merged
-    }
-
-    /**
-     * Extracts the first human-readable remark from an HWID-limit dummy payload
-     * (JSON config array "remarks" field, or a URL-encoded fragment of the first
-     * vless line in a base64 batch). Returns null when the payload has no text.
-     */
-    private fun extractHwidDummyRemark(configText: String): String? {
-        return try {
-            val candidate: String? = if (configText.trimStart().startsWith("[")) {
-                val arr = JsonUtil.fromJson(configText, Array<Any>::class.java) ?: return null
-                val first = arr.firstOrNull()
-                if (first is Map<*, *>) first["remarks"]?.toString() else null
-            } else {
-                // base64 batch: first "xxx://...#<urlencoded name>" line
-                val decoded = String(Base64.decode(configText, Base64.NO_WRAP), Charsets.UTF_8)
-                val line = decoded.lineSequence().firstOrNull { it.contains("#") }
-                line?.substringAfter("#", "")?.let { java.net.URLDecoder.decode(it, "UTF-8") }
-            }
-            candidate?.trim()?.takeIf { it.isNotBlank() }
-        } catch (_: Exception) {
-            null
-        }
     }
 
     private fun decodeHeaderValue(value: String): String {

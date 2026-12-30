@@ -1,0 +1,14 @@
+<resources>
+    <style name="WidgetHeadline" parent="WidgetHeadlineBase">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">14sp</item>
+        <item name="android:autoSizeMaxTextSize">32sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+    </style>
+    <style name="WidgetIslandTime" parent="WidgetIslandBase">
+        <item name="android:autoSizeMaxTextSize">26sp</item>
+    </style>
+    <style name="WidgetCardTitle" parent="WidgetHeadline">
+        <item name="android:autoSizeMaxTextSize">27sp</item>
+    </style>
+</resources>

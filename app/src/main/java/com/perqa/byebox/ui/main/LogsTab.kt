@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,32 +17,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material3.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.amurcanov.tgwsproxy.LogEntry
 import com.amurcanov.tgwsproxy.LogManager
 
 @Composable
@@ -53,21 +48,15 @@ fun LogsTab(
     embedMode: Boolean = false
 ) {
     val context = LocalContext.current
-    var searchQuery by remember { mutableStateOf("") }
-    // 0 = VPN, 1 = Telegram
-    var source by remember { mutableStateOf(0) }
-    val listState = rememberLazyListState()
-
+    var source by rememberSaveable { mutableIntStateOf(0) }
     val tgwsLogs by LogManager.logs.collectAsStateWithLifecycle(initialValue = emptyList())
     val telegramLogs = source == 1
-
-    DisposableEffect(source) {
-        if (source == 1) LogManager.startListening()
-        onDispose { if (source == 1) LogManager.stopListening() }
+    DisposableEffect(telegramLogs) {
+        if (telegramLogs) LogManager.startListening()
+        onDispose { if (telegramLogs) LogManager.stopListening() }
     }
 
-    val vpnLogs = state.logs
-    val tgwsLines = tgwsLogs.map { entry ->
+    val lines = if (!telegramLogs) state.logs else tgwsLogs.map { entry ->
         val base = if (entry.count > 1) "${entry.message} ×${entry.count}" else entry.message
         when {
             entry.isError -> "[ERROR] $base"
@@ -77,153 +66,85 @@ fun LogsTab(
         }
     }
 
-    val filteredVpn = remember(searchQuery, vpnLogs) {
-        if (searchQuery.isBlank()) vpnLogs else vpnLogs.filter { it.contains(searchQuery, ignoreCase = true) }
+    LogPanel(state.language, lines, source, { source = it },
+        { viewModel.exportLogs(context) }, viewModel::clearLogs, embedMode)
+}
+
+@Composable
+internal fun LogPanel(
+    language: String,
+    lines: List<String>,
+    source: Int,
+    onSourceChange: (Int) -> Unit,
+    onExport: () -> Unit,
+    onClear: () -> Unit,
+    embedMode: Boolean = true
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val visible = remember(query, lines) {
+        if (query.isBlank()) lines else lines.filter { it.contains(query, ignoreCase = true) }
     }
-    val filteredTgws = remember(searchQuery, tgwsLines) {
-        if (searchQuery.isBlank()) tgwsLines else tgwsLines.filter { it.contains(searchQuery, ignoreCase = true) }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(if (!embedMode) Modifier.padding(horizontal = 8.dp) else Modifier)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text(Loc.get("search_logs", state.language)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                ),
-                maxLines = 1,
-                trailingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
-                    )
+    LaunchedEffect(query, source) { list.scrollToItem(0) }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(Loc.get("logs_clear_confirmation", language)) },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false; onClear() }) {
+                    Text(Loc.get("logs_clear", language), color = MaterialTheme.colorScheme.error)
                 }
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = source == 0,
-                    onClick = { source = 0 },
-                    label = { Text(Loc.get("title_main", state.language), fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.height(40.dp)
-                )
-                FilterChip(
-                    selected = source == 1,
-                    onClick = { source = 1 },
-                    label = { Text(Loc.get("title_telegram", state.language), fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.height(40.dp)
-                )
-
-                if (source == 0) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = { viewModel.exportLogs(context) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .height(42.dp)
-                            .weight(1f)
-                    ) {
-                        Text(Loc.get("logs_export", state.language), fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-
-                    Button(
-                        onClick = { viewModel.clearLogs() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        ),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .height(42.dp)
-                            .weight(1f)
-                    ) {
-                        Text(Loc.get("logs_clear", state.language), fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(Loc.get("cancel_btn", language)) }
             }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Logs Terminal View
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color.Black.copy(alpha = 0.85f))
-                .padding(14.dp)
-        ) {
-            val lines = when (source) {
-                1 -> filteredTgws
-                else -> filteredVpn
-            }
-            if (lines.isEmpty()) {
-                Text(
-                    text = Loc.get("logs_empty", state.language),
-                    color = Color.Gray,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(
-                        items = lines,
-                        contentType = { "log" }
-                    ) { log ->
-                        val textColor = when {
-                            log.contains("[ERROR]", ignoreCase = true) -> Color(0xFFEF4444)
-                            log.contains("[WARNING]", ignoreCase = true) -> Color(0xFFFBBF24)
-                            log.contains("[INFO]", ignoreCase = true) -> Color(0xFF60A5FA)
-                            log.contains("[DEBUG]", ignoreCase = true) -> Color(0xFF10B981)
-                            else -> Color(0xFFE2E8F0)
-                        }
-                        Text(
-                            text = log,
-                            color = textColor,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(
-            modifier = Modifier
-                .navigationBarsPadding()
-                .height(if (embedMode) 30.dp else 130.dp)
         )
+    }
+    Column(
+        Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = if (embedMode) 12.dp else 104.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        SegmentedSelector(
+            options = listOf(0 to "VPN", 1 to Loc.get("title_telegram", language)),
+            selected = source, onSelected = onSourceChange
+        )
+        SearchInput(query, { query = it }, Loc.get("search_logs", language), language)
+        if (source == 0) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(onClick = onExport, enabled = lines.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.IosShare, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(Loc.get("logs_export", language))
+                }
+                IconButton(onClick = { confirmClear = true }, enabled = lines.isNotEmpty()) {
+                    Icon(Icons.Default.DeleteOutline, Loc.get("logs_clear", language))
+                }
+            }
+        }
+        val colors = MaterialTheme.colorScheme
+        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(colors.surfaceContainer), contentAlignment = Alignment.Center) {
+            if (visible.isEmpty()) {
+                Text(Loc.get(if (query.isBlank()) "logs_empty" else "search_try_again", language),
+                    modifier = Modifier.padding(16.dp), color = colors.onSurfaceVariant)
+            } else {
+                LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(visible, contentType = { "log" }) { log ->
+                        val color = when {
+                            log.contains("[ERROR]", true) -> colors.error
+                            log.contains("[WARNING]", true) -> colors.tertiary
+                            log.contains("[INFO]", true) -> colors.primary
+                            log.contains("[DEBUG]", true) -> colors.onSurfaceVariant
+                            else -> colors.onSurface
+                        }
+                        Text(log, color = color, style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+        }
     }
 }

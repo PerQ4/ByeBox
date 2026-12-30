@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 31–33 expose tone steps. Use the closest available neutral steps for surfaces. -->
+    <color name="widget_surface_container">@android:color/system_neutral2_900</color>
+    <color name="widget_surface_container_highest">@android:color/system_neutral2_800</color>
+    <color name="widget_on_surface">@android:color/system_neutral2_100</color>
+    <color name="widget_on_surface_variant">@android:color/system_neutral2_200</color>
+    <color name="widget_primary">@android:color/system_accent1_200</color>
+    <color name="widget_on_primary">@android:color/system_accent1_800</color>
+    <color name="widget_primary_container">@android:color/system_accent1_700</color>
+    <color name="widget_on_primary_container">@android:color/system_accent1_100</color>
+    <color name="widget_secondary">@android:color/system_accent2_200</color>
+    <color name="widget_on_secondary">@android:color/system_accent2_800</color>
+    <color name="widget_secondary_container">@android:color/system_accent2_700</color>
+    <color name="widget_on_secondary_container">@android:color/system_accent2_100</color>
+</resources>

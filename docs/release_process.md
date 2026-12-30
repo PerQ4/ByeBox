@@ -38,7 +38,7 @@ git clone https://github.com/amurcanov/tg-ws-proxy-android.git tgwsproxy
 
 ### Изменения мобильного ядра TGWS
 
-Для текущего интерфейса ByeBox нужны `ProxyService.activeLink` и `hasReceivedData`.
+Для текущего интерфейса ByeBox нужны `ProxyService.activeLink`, `hasReceivedData` и `repeatedRejections`.
 В локальной копии TGWS исправления уже внесены. Для восстановления на чистой базе
 `540e588d15fbdf806f694fbe0b952ff044d39a07` используйте патч из основного репозитория.
 
@@ -57,6 +57,9 @@ cd ..
 ```
 
 Патч содержит только исходники. Gradle упаковывает готовую `libtgwsproxy.so`.
+Для обработки смены сети библиотека должна экспортировать `NetworkChanged`,
+а `GetStats` должен возвращать поля `responding`, `accepted` и `bad`. После обновления патча
+обязательно пересоберите библиотеку и проверьте её [внутри APK](power_and_connectivity.md).
 При публикации мобильного форка включите пересобранную библиотеку в его коммит.
 
 ## Пересборка ByeDPI

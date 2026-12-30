@@ -1,11 +1,10 @@
 package com.v2ray.ang.handler
 
 import android.content.Context
-import android.content.res.AssetManager
 import android.os.Build
 import android.text.TextUtils
 import androidx.appcompat.app.AppCompatDelegate
-import com.perqa.byebox.data.TunStackMapping
+import com.perqa.byebox.data.PreferenceKeys
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.ANG_PACKAGE
 import com.v2ray.ang.AppConfig.DEFAULT_SUBSCRIPTION_ID
@@ -30,8 +29,6 @@ import com.v2ray.ang.handler.MmkvManager.removeSubscription
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
-import java.io.File
-import java.io.FileOutputStream
 import java.util.Collections
 import java.util.Locale
 import kotlin.random.Random
@@ -54,10 +51,24 @@ object SettingsManager {
      * @param context The application context.
      */
     private fun initRoutingRulesets(context: Context) {
-        val exist = MmkvManager.decodeRoutingRulesets()
-        if (exist.isNullOrEmpty()) {
-            val rulesetList = getPresetRoutingRulesets(context)
-            MmkvManager.encodeRoutingRulesets(rulesetList)
+        val existing = MmkvManager.decodeRoutingRulesets().orEmpty()
+        if (existing.any { it.domain == listOf("geosite:ru-blocked") }) return
+        val profile = context.getSharedPreferences(PreferenceKeys.BYEBOX_SETTINGS, Context.MODE_PRIVATE)
+            .getString("routing_profile", "BYPASS_LAN_CN_RU")
+        val type = RoutingType.forProfile(profile)
+        if (existing.isEmpty()) {
+            MmkvManager.encodeRoutingRulesets(getPresetRoutingRulesets(context, type.ordinal))
+            return
+        }
+        if (type != RoutingType.WHITE_RUSSIA) return
+        val updated = getPresetRoutingRulesets(context, type.ordinal) ?: return
+        val previous = updated.filterNot {
+            it.domain == listOf("geosite:ru-blocked") || it.ip == listOf("geoip:ru-blocked")
+        }
+        // Old first launches initialized the China template despite the Russia default in the UI.
+        val unlocked = existing.filterNot { it.locked == true }
+        if (unlocked == previous || unlocked == getPresetRoutingRulesets(context, RoutingType.WHITE.ordinal)) {
+            resetRoutingRulesetsCommon(updated)
         }
     }
 
@@ -67,7 +78,7 @@ object SettingsManager {
      * @param index The index of the routing type.
      * @return A mutable list of RulesetItem.
      */
-    private fun getPresetRoutingRulesets(context: Context, index: Int = 0): MutableList<RulesetItem>? {
+    private fun getPresetRoutingRulesets(context: Context, index: Int): MutableList<RulesetItem>? {
         val fileName = RoutingType.fromIndex(index).fileName
         val assets = Utils.readTextFromAssets(context, fileName)
         if (TextUtils.isEmpty(assets)) {
@@ -331,40 +342,13 @@ object SettingsManager {
     }
 
     /**
-     * Initialize assets.
-     * @param context The application context.
-     * @param assets The AssetManager.
-     */
-    fun initAssets(context: Context, assets: AssetManager) {
-        val extFolder = Utils.userAssetPath(context)
-
-        try {
-            val geo = arrayOf(AppConfig.GEOSITE_DAT, AppConfig.GEOIP_DAT, AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT)
-            assets.list("")
-                ?.filter { geo.contains(it) }
-                ?.filter { !File(extFolder, it).exists() }
-                ?.forEach {
-                    val target = File(extFolder, it)
-                    assets.open(it).use { input ->
-                        FileOutputStream(target).use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    LogUtil.i(AppConfig.TAG, "Copied from apk assets folder to ${target.absolutePath}")
-                }
-        } catch (e: Exception) {
-            LogUtil.e(ANG_PACKAGE, "asset copy failed", e)
-        }
-    }
-
-    /**
      * Get domestic DNS servers from preference.
      * @return A list of domestic DNS servers.
      */
     fun getDomesticDnsServers(): List<String> {
         val domesticDns =
             MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS) ?: AppConfig.DNS_DIRECT
-        val ret = domesticDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
+        val ret = domesticDns.split(",").map { it.trim() }.filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
         if (ret.isEmpty()) {
             return listOf(AppConfig.DNS_DIRECT)
         }
@@ -378,12 +362,17 @@ object SettingsManager {
     fun getRemoteDnsServers(): List<String> {
         val remoteDns =
             MmkvManager.decodeSettingsString(AppConfig.PREF_REMOTE_DNS) ?: AppConfig.DNS_PROXY
-        val ret = remoteDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
+        val ret = remoteDns.split(",").map { it.trim() }.filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
         if (ret.isEmpty()) {
             return listOf(AppConfig.DNS_PROXY)
         }
         return ret
     }
+
+    fun useLocalDns(): Boolean =
+        MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED) ||
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_FAKE_DNS_ENABLED) ||
+            getRemoteDnsServers().any { Utils.isCoreDNSAddress(it) }
 
     /**
      * Get VPN DNS servers from preference.
@@ -391,7 +380,9 @@ object SettingsManager {
      */
     fun getVpnDnsServers(): List<String> {
         val vpnDns = MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_DNS) ?: AppConfig.DNS_VPN
-        return vpnDns.split(",").filter { Utils.isPureIpAddress(it) }
+        // Android accepts literal addresses only. Xray intercepts port 53 for DoH/DoT.
+        return vpnDns.split(",").map { it.trim() }.filter { Utils.isPureIpAddress(it) }
+            .ifEmpty { listOf(AppConfig.DNS_VPN) }
     }
 
     /**
@@ -469,17 +460,8 @@ object SettingsManager {
      */
     fun getVpnMtu(): Int {
         return Utils.parseInt(MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_MTU), AppConfig.VPN_MTU)
+            .takeIf { it in 1280..65535 } ?: AppConfig.VPN_MTU
     }
-
-    /**
-     * Стек TUN-инбаунда ядра: "gvisor" или "system".
-     *
-     * По умолчанию "system": до 1.5.4 поле `noKernelTun` в конфиг не попадало
-     * вовсе, поэтому ядро работало на системном TUN. Дефолт сохранён, чтобы
-     * обновление не меняло стек у тех, кто его не выбирал.
-     */
-    fun getTunStack(): String =
-        TunStackMapping.normalizeCoreValue(MmkvManager.decodeSettingsString(AppConfig.PREF_TUN_STACK))
 
     /**
      * Check if HEV TUN is being used.

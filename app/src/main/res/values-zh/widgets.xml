@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_panel">ByeBox 控制台</string>
+    <string name="widget_vpn">VPN 开关</string>
+    <string name="widget_tg">Telegram 代理</string>
+    <string name="widget_panel_desc">VPN 计时、Telegram 代理和配置切换</string>
+    <string name="widget_vpn_desc">控制 VPN 并查看连接时长</string>
+    <string name="widget_tg_desc">控制 TGWS 并查看连接状态</string>
+    <string name="widget_off">未连接</string>
+    <string name="widget_short_off">已关</string>
+    <string name="widget_waiting">等待中</string>
+    <string name="widget_proxy">代理</string>
+    <string name="widget_start">启动%1$s</string>
+    <string name="widget_stop">停止%1$s</string>
+    <string name="widget_cycle">切换至下一个配置。当前为%1$s</string>
+    <string name="widget_open">打开 ByeBox</string>
+    <string name="widget_choose">选择服务器</string>
+    <string name="widget_add">添加%1$s</string>
+    <string name="widget_manual">长按桌面空白处，选择小组件并找到 ByeBox。</string>
+    <string name="widget_ready">运行中</string>
+    <string name="widget_fallback">请在 ByeBox 中检查连接设置。</string>
+    <string name="widget_base">默认</string>
+    <string name="qs_vpn">ByeBox VPN</string>
+    <string name="qs_telegram">Telegram</string>
+    <string name="widget_connecting">启动中…</string>
+    <string name="widget_stopping">停止中…</string>
+    <string name="widget_connected">已连接</string>
+    <string name="widget_current">当前</string>
+    <string name="widget_pick">选择配置</string>
+    <string name="widget_one_profile">请在 ByeBox 中添加第二个配置</string>
+    <string name="widget_card">卡片</string>
+    <string name="widget_mini">迷你</string>
+    <string name="widget_island">胶囊</string>
+    <string name="widget_vpn_card">VPN 卡片</string>
+    <string name="widget_tg_card">Telegram 卡片</string>
+    <string name="widget_vpn_island">VPN 胶囊</string>
+    <string name="widget_tg_island">Telegram 胶囊</string>
+    <string name="widget_profile">配置胶囊</string>
+    <string name="widget_profile_desc">两个配置可点按切换，更多配置将打开列表</string>
+    <string name="widget_vpn_active">VPN 已启用</string>
+    <string name="widget_preview_profile">工作</string>
+    <string name="widget_preview_server">阿姆斯特丹</string>
+    <string name="widget_tg_name">Telegram</string>
+</resources>

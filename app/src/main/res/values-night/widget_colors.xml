@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same fallback as ByeBoxTheme in system mode before Android 12. -->
+    <color name="widget_surface_container">#161D2B</color>
+    <color name="widget_surface_container_highest">#2C374F</color>
+    <color name="widget_on_surface">#F1F5F9</color>
+    <color name="widget_on_surface_variant">#D2DAE8</color>
+    <color name="widget_primary">#B4C6E7</color>
+    <color name="widget_on_primary">#121824</color>
+    <color name="widget_primary_container">#31435F</color>
+    <color name="widget_on_primary_container">#E7EEFF</color>
+    <color name="widget_secondary">#D2C4E3</color>
+    <color name="widget_on_secondary">#332D41</color>
+    <color name="widget_secondary_container">#4B3E5B</color>
+    <color name="widget_on_secondary_container">#F1E6FF</color>
+</resources>

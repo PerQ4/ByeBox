@@ -1,8 +1,6 @@
 # Архитектура ByeBox
 
-> Документ описывает, как устроено приложение: модули, слои, состояние, хранилище
-> и интеграцию с ядром Xray. Читать, если нужно понять, куда класть новый код или
-> почему что-то работает именно так.
+> Начните с [карты исходников и процессов](project-map.md). Для поиска по текущему коду выполните `python3 tools/project_graph.py` из корня. Числа файлов и старые примеры ниже могут отличаться от текущей версии.
 
 Проект — форк [v2rayNG](https://github.com/2dust/v2rayNG): унаследованные пакеты
 `com.v2ray.ang` (протоколы, конфиги, сервисы) сохранены почти без изменений, а весь
@@ -16,7 +14,7 @@ Gradle-модулей два, оба собираются вместе (см. `s
 | Модуль | Тип | Что это |
 |---|---|---|
 | `app` | application | Основное приложение: UI, конфиги, VPN-сервис, ядро Xray |
-| `tgwsproxy` | android library | Telegram WS-прокси (Rust + gomobile), клонируется отдельно |
+| `tgwsproxy` | android library | Telegram WS-прокси (Rust + JNA), клонируется отдельно |
 
 `tgwsproxy` — **не** часть основного репозитория: каталог `tgwsproxy/` в `.gitignore`,
 его нужно склонировать отдельно, иначе `settings.gradle.kts` не отрезолвится.
@@ -26,27 +24,27 @@ Gradle-модулей два, оба собираются вместе (см. `s
 
 - `tgwsproxy/src/*.rs` — ядро прокси на Rust (`cdylib`, зависит от `tokio`,
   `rustls`, `ring`, `aes`, `sha2`). Собирается в `libtgwsproxy.so`.
-- `tgwsproxy/app/src/main/java/com/amurcanov/tgwsproxy/` — Android-обвязка: сервис
-  (`ProxyTileService`), настройки, собственные экраны на Compose, локализация
-  через `TProxyLocale`.
-- `TgWsShared.kt` / `TgWsProxyUi.kt` в `app` — точка входа в TGWS из основного UI.
+- `tgwsproxy/app/src/main/java/com/amurcanov/tgwsproxy/` — Android-обвязка. Сервис `ProxyService` получает параметры из `ProxyController`, обращается к Rust через `NativeProxy` и к локальной библиотеке ByeDPI через JNI.
+- Интерфейс и системная плитка Telegram находятся в `app/`. См. маршруты `tg-settings` и `controls` в карте.
 
-Prebuilt `.so` лежат в `tgwsproxy/app/src/main/jniLibs/` (только `arm64-v8a`
-и `armeabi-v7a`), поэтому обычная сборка `./gradlew :app:assembleRelease` Rust
-не трогает — пересборка нужна только при правке `*.rs`.
+Вариант приложения для arm64-v8a упаковывает готовую библиотеку из `tgwsproxy/app/src/main/jniLibs/`. После изменений Rust её нужно [пересобрать](release_process.md).
 
 ## 2. Слои исходников `app`
 
 ### 2.1 `com.perqa.byebox` — наш код
 
-| Пакет | Файлов | Ответственность |
-|---|---|---|
-| `ui/main` | 19 | Экраны, диалоги, компоненты, локализация, ViewModel |
-| `ui/main/dashboard` | 7 | Главный экран: кнопка подключения, карточки статуса, профили, TGWS |
-| `core` | 12 | Логирование, пинг, трафик, обновление, бэкап, генерация Xray-конфига |
-| `data` | 6 | Модели (`ProxyConfig`), подписки, пресеты, ключи настроек, маппинг TUN |
-| `service` | 2 | Плитки быстрых настроек |
-| `theme` | 3 | Цвета, типографика, тема Material 3 |
+| Пакет | Ответственность |
+|---|---|
+| `ui/main` | Экраны, диалоги, компоненты, локализация, ViewModel |
+| `ui/main/dashboard` | Подключение, карточки статуса, профили, TGWS |
+| `core` | Логирование, пинг, трафик, обновление, резервные копии |
+| `data` | Модели, подписки, пресеты, ключи настроек, режимы TUN |
+| `service` | Плитки VPN и профиля. Плитка Telegram лежит в `app/src/main/java/com/amurcanov/tgwsproxy` |
+| `controls` | Общее состояние и действия плиток и виджетов, разрешение VPN и выбор профиля |
+| `widget` | Провайдеры виджетов, адаптивные `RemoteViews` и галерея |
+| `theme` | Цвета, типографика, тема Material 3 |
+
+Галерея и рабочий стол используют одни макеты из `app/src/main/res/layout`. Цвета виджетов следуют системной теме. На Android 14 и новее `values-v34/widget_colors.xml` ссылается на системные роли Material 3. На Android 12–13 `values-v31` использует доступные ступени системной палитры. На более ранних версиях применяются базовые цвета темы ByeBox. Для тёмной темы у каждого набора есть вариант `night`. Соответствие палитре Compose проверяет `WidgetPaletteTest`.
 
 ### 2.2 `com.v2ray.ang` — унаследованное от v2rayNG
 
@@ -71,20 +69,24 @@ Prebuilt `.so` лежат в `tgwsproxy/app/src/main/jniLibs/` (только `ar
 | Компонент | Класс | Роль |
 |---|---|---|
 | Application | `ByeBoxApplication` | `android.app.Application` + `Configuration.Provider` для WorkManager |
-| Activity | `MainActivity` | Единственная Compose-Activity, три вкладки |
+| Activity | `MainActivity` | Основной экран с навигацией |
+| Activity | `ControlActivity` | Разрешение VPN, переключение профилей и список выбора |
 | Activity | `QrScanActivity` | Сканирование QR с камеры (ZXing + ML Kit) |
 | Service | `CoreVpnService` | Основной foreground-сервис VPN-туннеля |
 | Service | `CoreProxyOnlyService` | Режим «только прокси», без VPN |
-| Service | `ByeBoxTileService`, `ByeBoxProfileTileService` | Плитки быстрых настроек |
+| Service | `ByeBoxTileService`, `ByeBoxProfileTileService`, `ProxyTileService` | Плитки быстрых настроек |
+| Service | `ProxyService` | TGWS, объявлен в манифесте библиотеки |
+| Receiver | Наследники `ByeBoxWidget`, `ControlUpdateReceiver` | Обновление виджетов и управление TGWS |
 | Receiver | `BootReceiver` | Автозапуск при `BOOT_COMPLETED` |
 
-`ByeBoxApplication.onCreate()` делает пять вещей, порядок важен:
+Порядок запуска в `ByeBoxApplication.onCreate()`
 
 1. `NotificationChannelType.init(this)` — контекст для строковых имён каналов уведомлений.
 2. `MMKV.initialize(this)` — без этого нет хранилища.
 3. `SettingsManager.initApp` + `initAssets` — дефолтные значения и загрузка geo-ассетов.
 4. Выключает `PREF_USE_HEV_TUNNEL`, чтобы `CoreVpnService` поднимал нативный TUN.
 5. `TgwsLang.sync(this)` — язык из настроек приложения применяется к строкам TGWS.
+6. Основной процесс запускает `QuickControls.initialize(this)`. При смене режима отображения `onConfigurationChanged` обновляет виджеты.
 
 `WorkManagerInitializer` в манифесте отключён (мультипроцессная конфигурация), поэтому
 приложение само отдаёт `workManagerConfiguration` — иначе любой вызов WorkManager
@@ -92,7 +94,7 @@ Prebuilt `.so` лежат в `tgwsproxy/app/src/main/jniLibs/` (только `ar
 
 ## 4. UI и состояние
 
-### 4.1 Один Activity
+### 4.1 Основной экран
 
 `MainActivity` хостит `MainScreen`, внутри — нижняя навигация по вкладкам. Порядок и
 состав вкладок настраиваются пользователем (`pref_tab_order`, `pref_default_tab_id`)

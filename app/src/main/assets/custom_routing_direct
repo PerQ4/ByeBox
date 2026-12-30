@@ -1,0 +1,7 @@
+[
+  {
+    "remarks": "Direct TCP and UDP",
+    "outboundTag": "direct",
+    "network": "tcp,udp"
+  }
+]

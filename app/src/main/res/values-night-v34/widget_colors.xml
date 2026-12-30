@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Resolve semantic colors in the launcher so wallpaper and contrast changes apply. -->
+    <color name="widget_surface_container">@android:color/system_surface_container_dark</color>
+    <color name="widget_surface_container_highest">@android:color/system_surface_container_highest_dark</color>
+    <color name="widget_on_surface">@android:color/system_on_surface_dark</color>
+    <color name="widget_on_surface_variant">@android:color/system_on_surface_variant_dark</color>
+    <color name="widget_primary">@android:color/system_primary_dark</color>
+    <color name="widget_on_primary">@android:color/system_on_primary_dark</color>
+    <color name="widget_primary_container">@android:color/system_primary_container_dark</color>
+    <color name="widget_on_primary_container">@android:color/system_on_primary_container_dark</color>
+    <color name="widget_secondary">@android:color/system_secondary_dark</color>
+    <color name="widget_on_secondary">@android:color/system_on_secondary_dark</color>
+    <color name="widget_secondary_container">@android:color/system_secondary_container_dark</color>
+    <color name="widget_on_secondary_container">@android:color/system_on_secondary_container_dark</color>
+</resources>

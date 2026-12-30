@@ -27,6 +27,16 @@
     ]
   },
   {
+    "remarks": "Proxy blocked domains in Russia",
+    "outboundTag": "proxy",
+    "domain": ["geosite:ru-blocked"]
+  },
+  {
+    "remarks": "Proxy blocked networks in Russia",
+    "outboundTag": "proxy",
+    "ip": ["geoip:ru-blocked"]
+  },
+  {
     "remarks": "Bypass Russia domains",
     "outboundTag": "direct",
     "domain": [

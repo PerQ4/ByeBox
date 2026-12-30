@@ -5,27 +5,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonShapes
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProxyStatusPanel(
     cfEnabled: Boolean,
@@ -47,45 +32,6 @@ fun ProxyStatusPanel(
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun ModeChip(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    // Стадион с идеальными полукругами по бокам, как у остальных кнопок.
-    val stadium = RoundedCornerShape(50)
-    ToggleButton(
-        checked = selected,
-        onCheckedChange = { onClick() },
-        enabled = enabled,
-        shapes = ToggleButtonShapes(
-            shape = stadium,
-            pressedShape = stadium,
-            checkedShape = stadium
-        ),
-        // Минимальная зона нажатия 48dp.
-        modifier = modifier.defaultMinSize(minHeight = 48.dp)
-    ) {
-        // Выбранное состояние не должно читаться только по цвету: добавляем галку.
-        if (selected) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp)
-            )
-            Box(modifier = Modifier.width(4.dp))
-        }
-        Text(
-            label,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-        )
-    }
 }
 
 /**

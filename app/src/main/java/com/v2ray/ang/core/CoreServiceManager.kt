@@ -34,9 +34,8 @@ import com.v2ray.ang.util.MessageUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.ProcessFinder
@@ -169,7 +168,6 @@ object CoreServiceManager {
 
         if (config.insecure == true) {
             context.toastError("Небезопасное соединение")
-            context.toastError("Небезопасное соединение")
         }
 
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PROXY_SHARING)) {
@@ -226,8 +224,8 @@ object CoreServiceManager {
         } catch (e: Exception) {
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: $message", e)
-            MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
             MmkvManager.encodeSettings(AppConfig.PREF_TILE_VPN_RUNNING, false)
+            MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
             NotificationManager.cancelNotification()
             // Ресивер мог успеть зарегистрироваться до сбоя — снимаем его.
             unregisterMsgReceiver(service)
@@ -242,7 +240,6 @@ object CoreServiceManager {
 
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
         val result = CoreConfigManager.getV2rayConfig(service, guid)
-        LogUtil.d(AppConfig.TAG, result.content)
         if (!result.status) {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
@@ -285,31 +282,37 @@ object CoreServiceManager {
             browserDialer!!.start(service, dialerAddr)
         }
 
-        MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
-        MmkvManager.encodeSettings(AppConfig.PREF_TILE_VPN_RUNNING, true)
         com.perqa.byebox.core.SessionStatsManager.start()
-        TrafficStatsManager.start(result.content)
-        NotificationManager.startSpeedNotification()
+        MmkvManager.encodeSettings(AppConfig.PREF_TILE_VPN_RUNNING, true)
+        MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
+        val interactive = service.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+        TrafficStatsManager.start(result.content, interactive)
+        if (interactive) NotificationManager.startSpeedNotification()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core started successfully")
     }
 
-    /**
-     * Stops the V2Ray core service.
-     * Unregisters broadcast receivers, stops notifications, and shuts down plugins.
-     * @return True if the core was stopped successfully, false otherwise.
-     */
-    fun stopCoreLoop(): Boolean {
-        val service = getService() ?: return false
+    private var stopping: Job? = null
 
-        if (coreController.isRunning) {
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    coreController.stopLoop()
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
-                }
+    /** All service lifecycle requests are serialized on the Android main thread. */
+    fun afterCoreStop(start: () -> Unit): Job = CoroutineScope(Dispatchers.Main.immediate).launch {
+        stopping?.join()
+        start()
+    }
+
+    fun stopCoreLoop(descriptor: ParcelFileDescriptor? = null) {
+        TrafficStatsManager.stop()
+        NotificationManager.cancelNotification()
+        val previous = stopping
+        stopping = CoroutineScope(Dispatchers.IO).launch {
+            previous?.join()
+            try {
+                // Keep the old descriptor alive until native reader goroutines exit.
+                descriptor.use { coreController.stopLoop() }
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop core", e)
             }
         }
+        val service = getService() ?: return
 
         // Close existing browser dialer
         CoreNativeManager.reconcileBrowserDialer("")
@@ -319,47 +322,22 @@ object CoreServiceManager {
         }
 
         MmkvManager.encodeSettings(AppConfig.PREF_TILE_VPN_RUNNING, false)
-        MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_STOP_SUCCESS, "")
-        NotificationManager.cancelNotification()
         com.perqa.byebox.core.SessionStatsManager.stop()
+        MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_STOP_SUCCESS, "")
 
         try {
             unregisterMsgReceiver(service)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to unregister receiver", e)
         }
-
-        return true
     }
 
     /**
      * Queries and resets all outbound traffic counters in one core call.
      * Go side format: tag,direction,value;tag,direction,value;
      */
-    fun queryAllOutboundTrafficStats(): List<OutboundTrafficStat> {
-        val payload = coreController.queryAllOutboundTrafficStats()
-
-        val result = ArrayList<OutboundTrafficStat>()
-
-        payload.split(';').forEach { entry ->
-            if (entry.isBlank()) return@forEach
-
-            val parts = entry.split(',', limit = 3)
-            if (parts.size != 3) return@forEach
-
-            val value = parts[2].toLongOrNull() ?: return@forEach
-
-            result.add(
-                OutboundTrafficStat(
-                    tag = parts[0],
-                    direction = parts[1],
-                    value = value,
-                )
-            )
-        }
-        //        LogUtil.d(AppConfig.TAG, "Queried outbound traffic stats: $result")
-        return result
-    }
+    fun queryAllOutboundTrafficStats(): List<OutboundTrafficStat> =
+        parseTrafficStats(coreController.queryAllOutboundTrafficStats())
 
     /**
      * Measures the connection delay for the current V2Ray configuration.
@@ -447,16 +425,9 @@ object CoreServiceManager {
          * Called when V2Ray core shuts down.
          * @return 0 for success, any other value for failure.
          */
-        override fun shutdown(): Long {
-            val serviceControl = serviceControl?.get() ?: return -1
-            return try {
-                serviceControl.stopService()
-                0
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop service", e)
-                -1
-            }
-        }
+        // Upstream emits this acknowledgement from stopLoop(). Calling
+        // stopService again here could tear down the replacement service.
+        override fun shutdown(): Long = 0
 
         /**
          * Called when V2Ray core emits status information.
@@ -545,17 +516,9 @@ object CoreServiceManager {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Restart service")
                     val svc = getService() ?: return
                     MessageUtil.sendMsg2UI(svc, AppConfig.MSG_STATE_RESTART, "")
+                    val context = svc.applicationContext
                     serviceControl.stopService()
-                    CoroutineScope(Dispatchers.IO).launch {
-                        var waited = 0
-                        while (coreController.isRunning && waited < 3000) {
-                            delay(100L)
-                            waited += 100
-                        }
-                        withContext(Dispatchers.Main) {
-                            startVService(serviceControl.getService())
-                        }
-                    }
+                    afterCoreStop { startVService(context) }
                 }
 
                 AppConfig.MSG_MEASURE_DELAY -> {
@@ -565,11 +528,13 @@ object CoreServiceManager {
 
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    TrafficStatsManager.setInteractive(false)
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Screen off")
                     NotificationManager.stopSpeedNotification()
                 }
 
                 Intent.ACTION_SCREEN_ON -> {
+                    TrafficStatsManager.setInteractive(true)
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Screen on")
                     NotificationManager.startSpeedNotification()
                 }

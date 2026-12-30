@@ -19,14 +19,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
@@ -37,11 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.amurcanov.tgwsproxy.ProxyController
+import com.perqa.byebox.controls.QuickControls
+import com.perqa.byebox.controls.Status
 import com.amurcanov.tgwsproxy.ProxyService
 import com.amurcanov.tgwsproxy.SettingsStore
 import com.amurcanov.tgwsproxy.ui.openTelegram
@@ -60,12 +60,9 @@ import com.perqa.byebox.theme.ByeBoxExpressiveTheme
 import com.perqa.byebox.theme.ByeBoxShapes
 import com.perqa.byebox.theme.LocalByeBoxMotion
 import com.perqa.byebox.ui.main.Loc
-import com.perqa.byebox.ui.main.ModeChip
+import com.perqa.byebox.ui.main.SegmentedSelector
 import com.perqa.byebox.ui.main.ProxyStatusPanel
 import com.perqa.byebox.ui.main.applyToTelegramPackages
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Telegram WS proxy card for the main dashboard.
@@ -83,45 +80,22 @@ fun TelegramProxyCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val settingsStore = remember { SettingsStore(context) }
 
-    val isRunning by ProxyService.isRunning.collectAsStateWithLifecycle()
-    val hasReceivedData by ProxyService.hasReceivedData.collectAsStateWithLifecycle()
-    val isVerifiedRunning by ProxyService.isVerifiedRunning.collectAsStateWithLifecycle()
+    val proxyStatus by QuickControls.telegram.collectAsStateWithLifecycle()
+    val isRunning = proxyStatus.active
     val cfEnabled by settingsStore.cfproxyEnabled.collectAsStateWithLifecycle(initialValue = true)
     val poolSize by settingsStore.poolSize.collectAsStateWithLifecycle(initialValue = 4)
     val port by settingsStore.port.collectAsStateWithLifecycle(initialValue = "1443")
 
-    var isStarting by remember { mutableStateOf(false) }
     var applyMode by remember { mutableStateOf("packages") }
 
-    val statusText = when {
-        isVerifiedRunning && hasReceivedData -> Loc.get("tgws_status_connected", language)
-        isVerifiedRunning -> Loc.get("tgws_status_listening", language)
-        isStarting || isRunning -> Loc.get("tgws_status_connecting", language)
-        else -> Loc.get("tgws_status_disconnected", language)
-    }
+    val rejected by ProxyService.repeatedRejections.collectAsStateWithLifecycle()
+    val statusText = if (isRunning && rejected) {
+        Loc.get("tgws_check_proxy", language)
+    } else proxyStatus.telegramLabel(language)
 
-    LaunchedEffect(isRunning, isVerifiedRunning) {
-        if (isVerifiedRunning || !isRunning) isStarting = false
-    }
-
-    val connectAction = {
-        if (!isRunning && !isStarting) {
-            isStarting = true
-            scope.launch {
-                val started = withContext(Dispatchers.IO) {
-                    ProxyController.startFromSavedSettings(context, showInvalidPortToast = true)
-                }
-                if (!started) isStarting = false
-            }
-        }
-    }
-    val disconnectAction = {
-        if (isRunning || isStarting) ProxyController.stop(context)
-    }
-    val isActiveVisual = isRunning || isStarting
+    val isActiveVisual = isRunning || proxyStatus.busy
 
     val motion = LocalByeBoxMotion.current
     val expressive = cornerRoundness == "expressive"
@@ -153,11 +127,11 @@ fun TelegramProxyCard(
                     title = Loc.get("title_telegram", language),
                     statusText = statusText,
                     isActive = isActiveVisual,
-                    isVerified = isVerifiedRunning,
+                    isVerified = proxyStatus == Status.ONLINE && !rejected,
                     isExpanded = isExpanded,
                     language = language,
                     onToggle = onToggle,
-                    onToggleService = { if (isActiveVisual) disconnectAction() else connectAction() },
+                    onToggleService = { QuickControls.toggleTelegram(context) },
                     expressive = expressive
                 )
 
@@ -268,7 +242,7 @@ internal fun TelegramHeader(
                     shape = leadingShape,
                     color = accent,
                     contentColor = accentContent,
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Box(
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -328,6 +302,7 @@ internal fun TelegramExpandedContent(
 ) {
     val activeLink by ProxyService.activeLink.collectAsStateWithLifecycle()
     val proxyUrl = activeLink.orEmpty()
+    val rejected by ProxyService.repeatedRejections.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -335,6 +310,16 @@ internal fun TelegramExpandedContent(
             .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (isRunning && rejected) {
+            Text(
+                text = Loc.get("tgws_check_proxy_hint", language),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(18.dp))
+                    .padding(16.dp)
+            )
+        }
         Button(
             onClick = {
                 if (applyMode == "packages") applyToTelegramPackages(context, proxyUrl, language)
@@ -343,7 +328,7 @@ internal fun TelegramExpandedContent(
             enabled = isRunning && proxyUrl.isNotEmpty(),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .heightIn(min = 52.dp),
             // Стадион: радиус = половине высоты, по бокам идеальные полукруги
             // (не овал — percent считается от меньшей стороны).
             shape = RoundedCornerShape(50),
@@ -367,28 +352,10 @@ internal fun TelegramExpandedContent(
             )
         }
 
-        // Сегментированный переключатель в общей капсуле.
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                ModeChip(
-                    label = Loc.get("tgws_packages", language),
-                    selected = applyMode == "packages",
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) { onApplyModeChange("packages") }
-                ModeChip(
-                    label = Loc.get("tgws_link", language),
-                    selected = applyMode == "link",
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) { onApplyModeChange("link") }
-            }
-        }
+        SegmentedSelector(
+            options = listOf("packages" to Loc.get("tgws_packages", language), "link" to Loc.get("tgws_link", language)),
+            selected = applyMode, onSelected = onApplyModeChange
+        )
 
         ProxyStatusPanel(
             cfEnabled = cfEnabled,
@@ -428,11 +395,11 @@ internal fun TelegramExpandedContent(
                     )
                 }
                 Text(
-                    text = proxyUrl,
+                    text = proxyUrl.substringBefore("?") + " · " + port,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                     ),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -443,3 +410,10 @@ internal fun TelegramExpandedContent(
         Spacer(modifier = Modifier.height(6.dp))
     }
 }
+
+internal fun Status.telegramLabel(language: String): String = Loc.get(when (this) {
+    Status.ONLINE -> "tgws_status_connected"
+    Status.LISTENING -> "tgws_status_listening"
+    Status.STARTING, Status.STOPPING -> "tgws_status_connecting"
+    Status.OFF -> "tgws_status_disconnected"
+}, language)

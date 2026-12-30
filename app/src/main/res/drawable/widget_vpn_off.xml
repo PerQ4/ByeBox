@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="@color/widget_surface_container_highest"
+        android:pathData="M50,2 C87,2 98,13 98,50 C98,87 87,98 50,98 C13,98 2,87 2,50 C2,13 13,2 50,2 Z" />
+    <path android:strokeColor="@color/widget_on_surface_variant" android:strokeWidth="5.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M50,28 V49 M36,34 A22,22 0,1 0,64,34" />
+</vector>

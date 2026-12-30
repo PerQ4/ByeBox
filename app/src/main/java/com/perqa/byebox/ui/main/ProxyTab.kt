@@ -5,33 +5,30 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
-import java.util.UUID
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
-import com.v2ray.ang.handler.AngConfigManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateValue
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +38,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -49,13 +47,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
@@ -72,6 +67,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -80,17 +76,16 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu as ExposedDropdownMenuV15
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExposedDropdownMenu as ExposedDropdownMenuV15
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
@@ -114,15 +109,17 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,9 +127,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.perqa.byebox.data.ProxyConfig
 import com.perqa.byebox.data.SubscriptionSource
 import com.perqa.byebox.data.UaPresets
+import com.v2ray.ang.handler.AngConfigManager
+import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -578,26 +579,12 @@ fun ProxySearchField(
     onOpenFilters: () -> Unit,
     language: String = "ru"
 ) {
-    val container = MaterialTheme.colorScheme.surfaceContainerHigh
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        singleLine = true,
-        placeholder = { Text(Loc.get("search_nodes", language), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(Icons.Default.Search, null) },
-        trailingIcon = {
-            IconButton(onClick = onOpenFilters) {
-                Icon(Icons.Default.Tune, Loc.get("sort_and_filters", language))
-            }
-        },
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedBorderColor = Color.Transparent,
-            focusedContainerColor = container,
-            unfocusedContainerColor = container
-        )
-    )
+    val hint = if (showLeadingIcon()) "search_nodes" else "search_nodes_short"
+    SearchInput(value, onValueChange, Loc.get(hint, language), language) {
+        IconButton(onClick = onOpenFilters) {
+            Icon(Icons.Default.Tune, Loc.get("sort_and_filters", language))
+        }
+    }
 }
 
 @Composable
@@ -660,6 +647,7 @@ fun ProxyToolsSheet(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -667,59 +655,16 @@ fun ProxyToolsSheet(
             text = Loc.get("sort_nodes", language),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black)
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NodeSortMode.values().forEachIndexed { index, mode ->
-                val selected = sortMode == mode
-                val shape = when (index) {
-                    0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                    NodeSortMode.values().lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                    else -> RoundedCornerShape(6.dp)
-                }
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .clickable { onSortModeSelected(mode) },
-                    shape = shape,
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 0.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Text(
-                            text = mode.label(language),
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                            )
-                        )
-                    }
-                }
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            NodeSortMode.entries.forEachIndexed { index, mode ->
+                SettingsChoiceRow(
+                    title = mode.label(language),
+                    subtitle = "",
+                    selected = sortMode == mode,
+                    top = index == 0,
+                    bottom = index == NodeSortMode.entries.lastIndex,
+                    onClick = { onSortModeSelected(mode) }
+                )
             }
         }
     }
@@ -1210,7 +1155,7 @@ fun SourceActionButton(
             onClick()
         },
         enabled = enabled,
-        modifier = modifier.height(34.dp),
+        modifier = modifier.heightIn(min = 48.dp),
         // Стадион: радиус = половине высоты, торцы — полукруги.
         shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(
@@ -1221,59 +1166,7 @@ fun SourceActionButton(
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
         Spacer(modifier = Modifier.width(4.dp))
-        Text(label, fontWeight = FontWeight.Bold, maxLines = 1, fontSize = 11.sp)
-    }
-}
-
-@Composable
-fun <T> SegmentedSelector(
-    label: String,
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelected: (T) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall.copy(
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Bold
-            ),
-            modifier = Modifier.padding(start = 4.dp)
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            options.forEach { (value, title) ->
-                val isSelected = value == selected
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else Color.Transparent
-                        )
-                        .clickable { onSelected(value) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    )
-                }
-            }
-        }
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -1316,6 +1209,7 @@ fun ImportConfigDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -1408,7 +1302,7 @@ fun ImportConfigDialog(
             ) {
                 TextButton(
                     onClick = onDismiss,
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(20.dp)
                 ) {
                     Text(Loc.get("back", language), fontWeight = FontWeight.SemiBold)
@@ -1425,7 +1319,7 @@ fun ImportConfigDialog(
                             isError = true
                         }
                     },
-                    modifier = Modifier.weight(1.5f).height(48.dp),
+                    modifier = Modifier.weight(1.5f).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -1780,27 +1674,8 @@ fun ConfigDetailsSheet(
                         shape = RoundedCornerShape(18.dp)
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = address,
-                            onValueChange = { address = it },
-                            label = { Text(Loc.get("address_label", language)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1.5f),
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                        OutlinedTextField(
-                            value = portString,
-                            onValueChange = { portString = it.filter { char -> char.isDigit() } },
-                            label = { Text(Loc.get("port_label", language)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(0.8f),
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                    }
+                    ServerAddressFields(address, { address = it }, portString,
+                        { portString = it.filter { char -> char in '0'..'9' }.take(5) }, language)
 
                     OutlinedTextField(
                         value = uuid,
@@ -1995,7 +1870,7 @@ fun ConfigDetailsSheet(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp),
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -2040,7 +1915,7 @@ fun ConfigDetailsSheet(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp),
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -2054,7 +1929,7 @@ fun ConfigDetailsSheet(
                         onClick = onDismiss,
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp),
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -2070,7 +1945,7 @@ fun ConfigDetailsSheet(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp),
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -2208,6 +2083,7 @@ fun SubscriptionSettingsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp)
                 .nestedScroll(flingGuard),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -2376,7 +2252,7 @@ fun SubscriptionSettingsSheet(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -2414,7 +2290,7 @@ fun SubscriptionSettingsSheet(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -2569,6 +2445,7 @@ fun ServerItemCard(
     val protocolDetails = remember(config) { config.protocolSummary() }
     val endpointDetails = remember(config) { config.endpointSummary() }
     val hasEndpoint = config.address.isNotBlank() && config.port > 0
+    val narrow = !showLeadingIcon()
     val density = androidx.compose.ui.platform.LocalDensity.current
 
     var swipeOffsetX by remember(config.id) { mutableFloatStateOf(0f) }
@@ -2794,7 +2671,7 @@ fun ServerItemCard(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(if (compactMode) 32.dp else 40.dp)
+                            .size(if (compactMode || narrow) 32.dp else 40.dp)
                             .clip(CircleShape)
                             .background(
                                 if (isActive) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f)
@@ -2833,7 +2710,16 @@ fun ServerItemCard(
                         )
                     }
                     if (!compactMode && hasEndpoint) {
-                        Row(
+                        if (narrow || protocolDetails.length > 12) {
+                            Text(
+                                text = protocolDetails + " · " + endpointDetails,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -2862,10 +2748,7 @@ fun ServerItemCard(
                 }
 
                 if (hasEndpoint) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                    val actions: @Composable () -> Unit = {
                         PingPill(ping = config.ping, isPinging = isPinging)
                         IconButton(
                             onClick = {
@@ -2880,6 +2763,12 @@ fun ServerItemCard(
                                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
                             )
                         }
+                    }
+                    if (narrow) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) { actions() }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)) { actions() }
                     }
                 }
             }
@@ -3148,4 +3037,40 @@ private fun pingBadgeColors(ping: Int?): Pair<Color, Color> = when {
     ping < 60 -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
     ping < 120 -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
     else -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+}
+
+@Composable
+internal fun ServerAddressFields(
+    address: String, onAddress: (String) -> Unit, port: String, onPort: (String) -> Unit, language: String
+) {
+    val hostField: @Composable (Modifier) -> Unit = { modifier ->
+        OutlinedTextField(
+            value = address, onValueChange = onAddress,
+            label = { Text(Loc.get("address_label", language)) },
+            singleLine = true, modifier = modifier, shape = RoundedCornerShape(18.dp)
+        )
+    }
+    val portField: @Composable (Modifier) -> Unit = { modifier ->
+        OutlinedTextField(
+            value = port, onValueChange = onPort,
+            label = { Text(Loc.get("port_label", language)) },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+            ),
+            singleLine = true, modifier = modifier, shape = RoundedCornerShape(18.dp)
+        )
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 300.dp * LocalDensity.current.fontScale) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                hostField(Modifier.fillMaxWidth())
+                portField(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                hostField(Modifier.weight(1f))
+                portField(Modifier.width(106.dp))
+            }
+        }
+    }
 }

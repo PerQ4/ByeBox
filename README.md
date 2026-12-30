@@ -16,6 +16,8 @@
 | **Version** | **Build** | **Released** | **Download** |
 |:---:|:---:|:---:|:---:|
 | **1.5.6** | `41` | 2026-12-21 | [APK](https://github.com/PerQ4/ByeBox/releases/download/v1.5.6/ByeBox-1.5.6.apk) |
+| **1.6.0-beta.2** | `44` | 2026-12-30 | [beta APK](https://github.com/PerQ4/ByeBox/releases/download/v1.6.0-beta.2/ByeBox-1.6.0-beta.2.apk) |
+| 1.6.0-beta.1 | `43` | 2026-12-21 | [beta APK](https://github.com/PerQ4/ByeBox/releases/tag/v1.6.0-beta.1) |
 | 1.5.5 | `38` | 2026-11-11 | [APK](https://github.com/PerQ4/ByeBox/releases/download/v1.5.5/ByeBox-1.5.5.apk) |
 | 1.5.6-beta.2 | `40` | 2026-11-23 | [beta APK](https://github.com/PerQ4/ByeBox/releases/tag/v1.5.6-beta.2) |
 | 1.5.6-beta.1 | `39` | 2026-11-11 | [beta APK](https://github.com/PerQ4/ByeBox/releases/tag/v1.5.6-beta.1) |
@@ -57,12 +59,11 @@ engine of [v2rayNG](https://github.com/2dust/v2rayNG) and
 **🛡 Connection**
 - System-level **VpnService** integration
 - Protocols: **VLESS, VMess, Trojan, Shadowsocks, SOCKS, HTTP(S)** and subscriptions
-- **HevTun** (tun2socks) mode via a bundled `libhev-socks5-tunnel`
-- TUN stack selection: **gVisor** / system
+- Xray uses the Android VPN interface directly. The fastest server button checks a URL through Xray.
 - IPv6 tunnel, prefer-IPv6, LAN bypass, LAN sharing, local SOCKS port, VPN mode
 
 **🧭 Routing**
-- Presets: *Bypass LAN/CN/RU*, *Proxy all*, *Direct*
+- Presets: *Direct LAN and Russia with blocklist exceptions*, *Proxy all*, *Direct*
 - Custom direct / proxy rules (geoip, geosite, domains, IPs)
 - **Per-app routing**: proxy only selected apps, or bypass selected apps
 - Domain strategy and outbound resolve options
@@ -83,7 +84,8 @@ engine of [v2rayNG](https://github.com/2dust/v2rayNG) and
 - Subscription import with auto-refresh
 - QR-code scanning, import from clipboard, share links
 - Live traffic statistics, latency testing (manual / periodic) and logs
-- **Quick Settings tiles**: connection toggle and profile switcher
+- **Quick Settings** has separate VPN, Telegram and profile controls. Tap to switch between two profiles. With more profiles, choose one from a list. A single profile stays active without restarting the tunnel.
+- **Home screen widgets** include a 4×2 control centre, separate 2×2 tiles, 4×1 and 2×1 islands and 1×1 switches that expand to show status. Open Settings → Tiles and widgets → Home screen, or use the launcher’s widget picker.
 - Settings export / import
 - **In-app updater** — finds every release (pre-releases included), verifies the APK's
   **SHA-256**, and opens a slide-up sheet with **Install**, **Skip version** and
@@ -108,6 +110,7 @@ separately from the version string, and the in-app updater compares builds by th
 - 📐 Policy: [docs/version_naming_policy.md](docs/version_naming_policy.md)
 - 🚀 Release process: [docs/release_process.md](docs/release_process.md)
 - 🏗 Architecture: [docs/architecture.md](docs/architecture.md)
+- [Project map and source navigation](docs/project-map.md) · `python3 tools/project_graph.py`
 
 > ⚠️ Builds from the old `9.0` line compared versions by name, so they won't auto-update to
 > the new line. Install a `1.2.x` build once manually — later builds update themselves.
@@ -169,9 +172,9 @@ cargo install cargo-ndk
 |------|-------------|
 | `app/src/main/java/com/perqa/byebox/` | UI (Compose), screens, ViewModels, theme, services, tile services |
 | `app/src/main/java/com/v2ray/ang/` | Protocol handling, config generator, MMKV handlers, utilities (from v2rayNG) |
-| `app/libs/libv2ray.aar` | Xray-core wrapper built with gomobile |
+| `app/libs/libv2ray.aar` | [AndroidLibXrayLite and GeoIP/GeoSite updates](docs/network_data.md) |
 | `app/src/main/jniLibs/` | Prebuilt `libhev-socks5-tunnel.so` (HevTun) |
-| `gomobile-patch/` | gomobile patch used to build the Xray AAR |
+| `gomobile-patch/` | Legacy build patch for the old Xray wrapper |
 | `tgwsproxy/` | Telegram WS proxy module — cloned separately (see above) |
 | `docs/` | Versioning policy, release process, architecture, mascot brief |
 
@@ -238,12 +241,11 @@ that apply to you. The software is provided "as is", without warranty of any kin
 **🛡 Подключение**
 - Системная интеграция через **VpnService**
 - Протоколы: **VLESS, VMess, Trojan, Shadowsocks, SOCKS, HTTP(S)** и подписки
-- Режим **HevTun** (tun2socks) со встроенной `libhev-socks5-tunnel`
-- Выбор TUN-стека: **gVisor** / системный
+- Xray работает с Android VPN напрямую. Кнопка выбора быстрого сервера проверяет доступность сайта через Xray.
 - IPv6-туннель, Prefer-IPv6, обход локалки, LAN-шаринг, локальный SOCKS-порт, VPN-режим
 
 **🧭 Маршрутизация**
-- Профили: *Обход LAN/CN/RU*, *Проксировать всё*, *Напрямую*
+- Профили: *Локальная сеть и РФ напрямую с исключениями для заблокированных ресурсов*, *Проксировать всё*, *Напрямую*
 - Свои правила direct / proxy (geoip, geosite, домены, IP)
 - **Маршрутизация по приложениям**: проксировать только выбранные или исключать выбранные
 - Стратегия разрешения доменов и outbound-resolve
@@ -264,7 +266,8 @@ that apply to you. The software is provided "as is", without warranty of any kin
 - Импорт подписок с автообновлением
 - Сканирование QR, импорт из буфера обмена, отправка ссылок
 - Статистика трафика в реальном времени, проверка задержки (вручную / периодически), логи
-- **Плитки быстрых настроек**: включение VPN и переключение профилей
+- **Плитки быстрых настроек** управляют VPN, Telegram и профилем по отдельности. Если профилей два, нажатие переключает их. Если больше, открывается список. При единственном профиле VPN не перезапускается.
+- **Виджеты рабочего стола** включают пульт 4×2, отдельные плитки 2×2, острова 4×1 и 2×1 и мини-переключатели 1×1. Растяните мини-переключатель, чтобы видеть статус. Добавить виджеты можно в «Настройки → Плитки и виджеты → На рабочем столе» или через меню лаунчера.
 - Экспорт / импорт настроек
 - **Обновление из приложения** — находит все релизы (включая пре-релизы), проверяет
   **SHA-256** APK и показывает выезжающую снизу шторку с действиями **Установить**,
@@ -290,6 +293,7 @@ Android-`versionCode` — поэтому он работает даже посл
 - 📐 Политика: [docs/version_naming_policy.md](docs/version_naming_policy.md)
 - 🚀 Процесс релиза: [docs/release_process.md](docs/release_process.md)
 - 🏗 Архитектура: [docs/architecture.md](docs/architecture.md)
+- [Карта проекта и навигация по коду](docs/project-map.md) · `python3 tools/project_graph.py`
 
 > ⚠️ Сборки старой линии `9.0` сравнивали версии по имени, поэтому на новую линию они сами не
 > обновятся. Установите сборку `1.2.x` один раз вручную — дальше обновления приходят автоматически.
@@ -350,9 +354,9 @@ cargo install cargo-ndk
 |------|----------|
 | `app/src/main/java/com/perqa/byebox/` | Интерфейс (Compose), экраны, ViewModels, тема, сервисы, плитки |
 | `app/src/main/java/com/v2ray/ang/` | Работа с протоколами, генератор конфигов, MMKV, утилиты (из v2rayNG) |
-| `app/libs/libv2ray.aar` | Обёртка Xray-core, собранная через gomobile |
+| `app/libs/libv2ray.aar` | [AndroidLibXrayLite и обновление GeoIP/GeoSite](docs/network_data.md) |
 | `app/src/main/jniLibs/` | Готовая `libhev-socks5-tunnel.so` (HevTun) |
-| `gomobile-patch/` | Патч gomobile для сборки Xray-обёртки |
+| `gomobile-patch/` | Архивный патч для предыдущей обёртки Xray |
 | `tgwsproxy/` | Модуль Telegram WS Proxy — клонируется отдельно (см. выше) |
 | `docs/` | Политика версионирования, процесс релиза, архитектура, бриф по маскоту |
 

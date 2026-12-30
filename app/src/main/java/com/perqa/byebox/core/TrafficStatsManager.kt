@@ -1,14 +1,17 @@
 package com.perqa.byebox.core
 
+import android.os.SystemClock
 import com.v2ray.ang.AppConfig
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.currentCoroutineContext
 import com.v2ray.ang.core.CoreServiceManager
+import com.v2ray.ang.core.CustomProfile
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.util.JsonUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,86 +38,70 @@ object TrafficStatsManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var pollJob: Job? = null
-    private var lastQueryTime: Long = 0L
+    private val interactive = MutableStateFlow(true)
+    private var generation = 0L
+    data class Speed(val up: Long = 0, val down: Long = 0)
+    private val currentSpeed = MutableStateFlow(Speed())
+    val speed: StateFlow<Speed> = currentSpeed.asStateFlow()
 
-    /**
-     * Outbound tags whose counters feed the aggregate speed.
-     *
-     * Null means "legacy prefix mode": only tags starting with {@link AppConfig.TAG_PROXY}
-     * are counted. This is the behavior for generated (non-custom) configurations.
-     */
-    private var trackedTags: Set<String>? = null
+    fun setInteractive(enabled: Boolean) {
+        interactive.value = enabled
+    }
 
-    private val _uploadSpeedBps = MutableStateFlow(0L)
-    val uploadSpeedBps: StateFlow<Long> = _uploadSpeedBps.asStateFlow()
-
-    private val _downloadSpeedBps = MutableStateFlow(0L)
-    val downloadSpeedBps: StateFlow<Long> = _downloadSpeedBps.asStateFlow()
-
-    /** Starts the single shared polling loop. Idempotent — safe to call from multiple clients. */
-    fun start(configJson: String? = null) {
+    @Synchronized
+    fun start(configJson: String? = null, screenOn: Boolean = true) {
         if (pollJob?.isActive == true) return
-
-        trackedTags = extractProxyTags(configJson)
-        lastQueryTime = System.currentTimeMillis()
+        val tags = extractProxyTags(configJson)
+        val session = ++generation
+        MmkvManager.encodeSettings(AppConfig.PREF_SPEED_UPLOAD_BPS, 0L)
+        MmkvManager.encodeSettings(AppConfig.PREF_SPEED_DOWNLOAD_BPS, 0L)
+        interactive.value = screenOn
         pollJob = scope.launch {
-            while (isActive) {
-                delay(AppConfig.SPEED_QUERY_INTERVAL_MS)
-
-                val queryTime = System.currentTimeMillis()
-                val sinceLastQuery = queryTime - lastQueryTime
-                if (sinceLastQuery <= 0) continue
-                val seconds = sinceLastQuery / 1000.0
-
-                var proxyUplink = 0L
-                var proxyDownlink = 0L
-                CoreServiceManager.queryAllOutboundTrafficStats().forEach { stat ->
-                    if (isTrackedTag(stat.tag)) {
-                        when (stat.direction) {
-                            AppConfig.UPLINK -> proxyUplink += stat.value
-                            AppConfig.DOWNLINK -> proxyDownlink += stat.value
+            var last = SystemClock.elapsedRealtime()
+            pollTraffic(interactive) {
+                val now = SystemClock.elapsedRealtime()
+                val elapsed = now - last
+                if (elapsed <= 0) return@pollTraffic
+                var up = 0L
+                var down = 0L
+                try {
+                    CoreServiceManager.queryAllOutboundTrafficStats().forEach { stat ->
+                        if (tags?.contains(stat.tag) ?: stat.tag.startsWith(AppConfig.TAG_PROXY)) {
+                            when (stat.direction) {
+                                AppConfig.UPLINK -> up += stat.value
+                                AppConfig.DOWNLINK -> down += stat.value
+                            }
                         }
                     }
+                } catch (e: Exception) {
+                    android.util.Log.w("ByeBox", "Traffic counters unavailable", e)
+                    return@pollTraffic
                 }
-
-                lastQueryTime = queryTime
-                val uploadBps = (proxyUplink / seconds).toLong()
-                val downloadBps = (proxyDownlink / seconds).toLong()
-                _uploadSpeedBps.value = uploadBps
-                _downloadSpeedBps.value = downloadBps
-                // Shared bridge to the UI process (the dashboard reads MMKV, not the in-memory flow)
-                MmkvManager.encodeSettings(AppConfig.PREF_SPEED_UPLOAD_BPS, uploadBps)
-                MmkvManager.encodeSettings(AppConfig.PREF_SPEED_DOWNLOAD_BPS, downloadBps)
-
-                // Per-session totals. The native counters are reset on every query, so the
-                // bytes observed here are exactly the traffic of this poll window. SessionStats
-                // zeroes the counters when a new session starts.
-                MmkvManager.encodeSettings(
-                    SessionStatsManager.PREF_SESSION_UPLOAD_BYTES,
-                    MmkvManager.decodeSettingsLong(SessionStatsManager.PREF_SESSION_UPLOAD_BYTES, 0L) + proxyUplink
-                )
-                MmkvManager.encodeSettings(
-                    SessionStatsManager.PREF_SESSION_DOWNLOAD_BYTES,
-                    MmkvManager.decodeSettingsLong(SessionStatsManager.PREF_SESSION_DOWNLOAD_BYTES, 0L) + proxyDownlink
-                )
+                last = now
+                synchronized(this@TrafficStatsManager) {
+                    if (generation != session) return@pollTraffic
+                    val next = Speed((up * 1000.0 / elapsed).toLong(), (down * 1000.0 / elapsed).toLong())
+                    val previous = currentSpeed.value
+                    if (next.up != previous.up) MmkvManager.encodeSettings(AppConfig.PREF_SPEED_UPLOAD_BPS, next.up)
+                    if (next.down != previous.down) MmkvManager.encodeSettings(AppConfig.PREF_SPEED_DOWNLOAD_BPS, next.down)
+                    if (up > 0) MmkvManager.encodeSettings(SessionStatsManager.PREF_SESSION_UPLOAD_BYTES,
+                        SessionStatsManager.uploadBytes() + up)
+                    if (down > 0) MmkvManager.encodeSettings(SessionStatsManager.PREF_SESSION_DOWNLOAD_BYTES,
+                        SessionStatsManager.downloadBytes() + down)
+                    currentSpeed.value = next
+                }
             }
         }
     }
 
-    /** Stops the polling loop and resets the speed readouts to zero. Idempotent. */
+    @Synchronized
     fun stop() {
+        generation++
         pollJob?.cancel()
         pollJob = null
-        trackedTags = null
-        _uploadSpeedBps.value = 0L
-        _downloadSpeedBps.value = 0L
+        currentSpeed.value = Speed()
         MmkvManager.encodeSettings(AppConfig.PREF_SPEED_UPLOAD_BPS, 0L)
         MmkvManager.encodeSettings(AppConfig.PREF_SPEED_DOWNLOAD_BPS, 0L)
-    }
-
-    private fun isTrackedTag(tag: String): Boolean {
-        val explicit = trackedTags
-        return if (explicit != null) tag in explicit else tag.startsWith(AppConfig.TAG_PROXY)
     }
 
     /**
@@ -129,38 +116,11 @@ object TrafficStatsManager {
 
         return try {
             val root = JsonUtil.parseString(configJson) ?: return null
-            val outbounds = root.getAsJsonArray("outbounds")?.asSequence() ?: return null
-
-            outbounds
-                .mapNotNull { element ->
-                    element.takeIf { it.isJsonObject }?.asJsonObject
-                        ?.get("tag")?.takeIf { it.isJsonPrimitive }?.asString
-                }
-                .filter { it.isNotBlank() && !isServiceTag(it) }
-                .toSet()
-                .ifEmpty { null }
+            CustomProfile.proxyTags(root)
         } catch (_: Exception) {
             null
         }
     }
-
-    private fun isServiceTag(tag: String): Boolean {
-        val normalized = tag.lowercase(Locale.US)
-        return normalized in SERVICE_TAGS ||
-            normalized.startsWith("dns") ||
-            normalized.startsWith("loop") ||
-            normalized == "api" ||
-            normalized == "metrics"
-    }
-
-    private val SERVICE_TAGS = setOf(
-        AppConfig.TAG_DIRECT,
-        AppConfig.TAG_BLOCKED,
-        AppConfig.TAG_FRAGMENT,
-        AppConfig.TAG_DNS,
-        AppConfig.TAG_DOMESTIC_DNS,
-        AppConfig.TAG_BALANCER,
-    )
 
     /** Formats a bytes-per-second value as a compact human-readable speed string. */
     fun formatSpeed(bytesPerSec: Long): String {
@@ -168,6 +128,19 @@ object TrafficStatsManager {
             bytesPerSec >= 1_048_576L -> String.format(Locale.US, "%.1f MB/s", bytesPerSec / 1_048_576.0)
             bytesPerSec >= 1024L -> String.format(Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
             else -> "$bytesPerSec B/s"
+        }
+    }
+}
+
+// The core accumulates bytes between reads. Screen-off time is included in the rate.
+internal suspend fun pollTraffic(interactive: StateFlow<Boolean>, sample: () -> Unit) {
+    var initial = true
+    interactive.collectLatest { screenOn ->
+        if (screenOn && !initial) sample()
+        initial = false
+        while (currentCoroutineContext().isActive) {
+            delay(if (screenOn) AppConfig.SPEED_QUERY_INTERVAL_MS else 30_000L)
+            sample()
         }
     }
 }

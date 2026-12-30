@@ -150,16 +150,112 @@
             android:exported="false"
             android:process=":bg" />
 
+        <activity
+            android:name=".controls.ControlActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@style/WidgetPermission" />
+
+        <receiver android:name=".controls.ControlUpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".widget.PanelWidget"
+            android:label="@string/widget_panel"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_panel" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.VpnCardWidget"
+            android:label="@string/widget_vpn_card"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_vpn_card" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TelegramCardWidget"
+            android:label="@string/widget_tg_card"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tg_card" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.VpnIslandWidget"
+            android:label="@string/widget_vpn_island"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_vpn_island" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TelegramIslandWidget"
+            android:label="@string/widget_tg_island"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tg_island" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ProfileWidget"
+            android:label="@string/widget_profile"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_profile" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.VpnMiniWidget"
+            android:label="@string/widget_vpn"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_vpn" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TelegramMiniWidget"
+            android:label="@string/widget_tg"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tg" />
+        </receiver>
+
         <service
             android:name=".service.ByeBoxTileService"
-            android:label="ByeBox VPN"
-            android:icon="@drawable/ic_launcher_monochrome"
+            android:label="@string/qs_vpn"
+            android:icon="@drawable/ic_qs_vpn"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:settingsActivity="com.perqa.byebox.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
 
         <service
@@ -174,12 +270,18 @@
             </intent-filter>
         </service>
 
-        <!-- TGWS-плитка (модуль tgwsproxy): долгий тап открывает приложение.
-             Атрибут добавляется здесь и склеивается манифест-мерджером. -->
         <service
             android:name="com.amurcanov.tgwsproxy.ProxyTileService"
+            android:label="@string/qs_telegram"
+            android:icon="@drawable/ic_qs_telegram"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:settingsActivity="com.perqa.byebox.MainActivity"
-            tools:replace="android:settingsActivity" />
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
 
         <!-- BootReceiver модуля tgwsproxy объявлен в его манифесте с
              android:exported="true". BOOT_COMPLETED — защищённый broadcast,

@@ -15,27 +15,19 @@ import com.v2ray.ang.AppConfig
 import com.perqa.byebox.R
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.dto.entities.ProfileItem
-import com.v2ray.ang.extension.toSpeedString
 import com.perqa.byebox.MainActivity
 import com.perqa.byebox.core.TrafficStatsManager
-import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.lang.ref.SoftReference
-import kotlin.math.min
 
 object NotificationManager {
     private const val NOTIFICATION_ID = 1
     private const val NOTIFICATION_PENDING_INTENT_CONTENT = 0
     private const val NOTIFICATION_PENDING_INTENT_STOP_V2RAY = 1
     private const val NOTIFICATION_PENDING_INTENT_RESTART_V2RAY = 2
-    private const val QUERY_INTERVAL_MS = 3000L
 
-    private var lastQueryTime = 0L
     private var mBuilder: NotificationCompat.Builder? = null
     private var speedNotificationJob: Job? = null
     private var mNotificationManager: NotificationManager? = null
@@ -46,12 +38,9 @@ object NotificationManager {
     fun startSpeedNotification() {
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
 
-        var lastZeroSpeed = false
-
-        speedNotificationJob = CoroutineScope(Dispatchers.IO).launch {
-            while (isActive) {
-                lastZeroSpeed = updateSpeedNotificationOnce(lastZeroSpeed)
-                delay(QUERY_INTERVAL_MS)
+        speedNotificationJob = CoroutineScope(Dispatchers.Main.immediate).launch {
+            TrafficStatsManager.speed.collect { speed ->
+                updateNotification("↑ ${formatSpeed(speed.up)}   ↓ ${formatSpeed(speed.down)}")
             }
         }
     }
@@ -63,7 +52,6 @@ object NotificationManager {
     fun showNotification(currentConfig: ProfileItem?) {
         val service = getService() ?: return
 
-        lastQueryTime = System.currentTimeMillis()
 
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -97,7 +85,8 @@ object NotificationManager {
             .setColor(Color.parseColor("#006494"))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
-            .setShowWhen(false)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
             .addAction(
@@ -113,15 +102,13 @@ object NotificationManager {
 
         service.startForeground(NOTIFICATION_ID, mBuilder?.build())
 
-        startSpeedNotification()
     }
 
     /**
      * Cancels the notification.
      */
     fun cancelNotification() {
-        val service = getService() ?: return
-        service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        getService()?.stopForeground(Service.STOP_FOREGROUND_REMOVE)
 
         mBuilder = null
         speedNotificationJob?.cancel()
@@ -189,48 +176,6 @@ object NotificationManager {
             mNotificationManager = service.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         }
         return mNotificationManager
-    }
-
-    /**
-     * Updates the speed notification once.
-     * @param lastZeroSpeed The previous zero speed state.
-     * @return The current zero speed state.
-     */
-    private fun updateSpeedNotificationOnce(lastZeroSpeed: Boolean): Boolean {
-        val queryTime = System.currentTimeMillis()
-        val sinceLastQueryIn = (queryTime - lastQueryTime)
-
-        if (sinceLastQueryIn < QUERY_INTERVAL_MS) {
-            lastQueryTime = queryTime
-            return lastZeroSpeed
-        }
-        val sinceLastQueryInSeconds = sinceLastQueryIn / 1000.0
-
-        var proxyUplink = 0L
-        var proxyDownlink = 0L
-
-        // Single-shared-owner fix: the v2ray counters are RESET on every queryGPIO, and the
-        // shared TrafficStatsManager is the only component allowed to query-and-reset them
-        // (it is started once when the core loop starts). Quering them again here would race
-        // with the manager's poller and both readouts would flicker between 0 and the real
-        // speed — exactly the bug this manager fixes. So we consume its StateFlows instead.
-        val uplinkSpeedBps = TrafficStatsManager.uploadSpeedBps.value
-        val downlinkSpeedBps = TrafficStatsManager.downloadSpeedBps.value
-
-        val uplinkStr = formatSpeed(uplinkSpeedBps)
-        val downlinkStr = formatSpeed(downlinkSpeedBps)
-        val lang = currentLanguage()
-        val sessionText = com.perqa.byebox.core.SessionStatsManager.formatElapsed(
-            com.perqa.byebox.core.SessionStatsManager.elapsedMillis()
-        )
-        val speedText = if (sessionText == "00:00") {
-            "↑ $uplinkStr   ↓ $downlinkStr"
-        } else {
-            "$sessionText   ↑ $uplinkStr   ↓ $downlinkStr"
-        }
-        updateNotification(speedText)
-
-        return uplinkSpeedBps + downlinkSpeedBps == 0L
     }
 
     /**

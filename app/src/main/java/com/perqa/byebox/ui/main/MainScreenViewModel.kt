@@ -1,81 +1,77 @@
 package com.perqa.byebox.ui.main
 
-import kotlinx.coroutines.flow.first
-
+import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.perqa.byebox.data.ProxyConfig
-import com.perqa.byebox.data.SubscriptionSource
-import com.v2ray.ang.AppConfig
-import com.v2ray.ang.core.CoreServiceManager
-import com.v2ray.ang.handler.MmkvManager
-import kotlinx.coroutines.isActive
-import com.v2ray.ang.fmt.CustomFmt
-import com.v2ray.ang.handler.AngConfigManager
-import com.v2ray.ang.dto.entities.ProfileItem
-import com.v2ray.ang.dto.entities.SubscriptionCache
-import com.v2ray.ang.enums.EConfigType
-import com.v2ray.ang.util.MessageUtil
-import com.perqa.byebox.theme.AppTheme
-import com.perqa.byebox.theme.DarkThemeStyle
+import com.perqa.byebox.core.AppLogger
 import com.perqa.byebox.core.HapticFeedbackUtil
-import com.perqa.byebox.core.UpdateCheckResult
-import com.perqa.byebox.core.UpdateChannel
+import com.perqa.byebox.core.HapticType
+import com.perqa.byebox.core.PingProbe
+import com.perqa.byebox.core.ProxyProtocolLabel
 import com.perqa.byebox.core.SessionStatsManager
+import com.perqa.byebox.core.SettingsBackup
+import com.perqa.byebox.core.TgwsLang
+import com.perqa.byebox.core.UpdateChannel
+import com.perqa.byebox.core.UpdateCheckResult
 import com.perqa.byebox.core.UpdateCheckScheduler
 import com.perqa.byebox.core.UpdateChecker
 import com.perqa.byebox.core.UpdateDownloadState
 import com.perqa.byebox.core.UpdateDownloader
 import com.perqa.byebox.core.UpdateInfo
-import com.perqa.byebox.core.HapticType
-import com.perqa.byebox.data.SettingsProfileData
 import com.perqa.byebox.data.ProfilePresetManager
-import com.perqa.byebox.data.TunStackMapping
-import com.perqa.byebox.core.PingProbe
-import com.perqa.byebox.core.ProxyProtocolLabel
-import com.perqa.byebox.core.SettingsBackup
-import com.perqa.byebox.core.TgwsLang
+import com.perqa.byebox.data.ProxyConfig
+import com.perqa.byebox.data.SettingsProfileData
+import com.perqa.byebox.data.SubscriptionSource
+import com.perqa.byebox.theme.AppTheme
+import com.perqa.byebox.theme.DarkThemeStyle
+import com.v2ray.ang.AppConfig
+import com.perqa.byebox.controls.QuickControls
+import com.v2ray.ang.dto.SubscriptionIssue
+import com.v2ray.ang.dto.SubscriptionUpdateResult
+import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.dto.entities.SubscriptionCache
+import com.v2ray.ang.dto.entities.SubscriptionItem
+import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.fmt.CustomFmt
+import com.v2ray.ang.handler.AngConfigManager
+import com.v2ray.ang.handler.initialSubscriptionHwid
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.util.MessageUtil
+import com.v2ray.ang.util.Utils
+import java.io.File
+import java.net.URI
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.launch
-import java.net.URI
-import java.util.Locale
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
-import android.content.BroadcastReceiver
-import android.content.ContentValues
-import android.content.IntentFilter
-import android.content.SharedPreferences
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.PorterDuff
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
-import android.util.Log
-import com.perqa.byebox.core.AppLogger
-import com.v2ray.ang.dto.entities.SubscriptionItem
-import com.v2ray.ang.util.LogUtil
-import com.v2ray.ang.util.Utils
-import java.io.File
+import kotlinx.coroutines.withContext
 
 enum class ConnectionStatus {
     DISCONNECTED,
@@ -85,7 +81,7 @@ enum class ConnectionStatus {
 }
 
 enum class RoutingProfile(val label: String) {
-    BYPASS_LAN_CN_RU("Обход LAN, Китая и РФ"),
+    BYPASS_LAN_CN_RU("Локальная сеть и РФ напрямую"),
     PROXY_ALL("Проксировать всё"),
     DIRECT("Прямое подключение")
 }
@@ -102,11 +98,6 @@ enum class AppRoutingMode(val label: String, val description: String) {
     OFF("Все приложения", "VPN работает для всего трафика устройства"),
     ONLY_SELECTED("Только выбранные", "Через VPN идут только пакеты из списка"),
     BYPASS_SELECTED("Обход выбранных", "Приложения из списка идут напрямую, остальные через VPN")
-}
-
-enum class TunStack(val label: String, val description: String, val xrayValue: String) {
-    GVISOR("gVisor", "Изоляция стека — максимальная совместимость", "gvisor"),
-    SYSTEM("System", "Системный стек — максимальная скорость", "system")
 }
 
 fun RoutingProfile.localizedName(language: String): String = Loc.get(
@@ -134,22 +125,6 @@ fun AppRoutingMode.localizedName(language: String): String = Loc.get(
         AppRoutingMode.OFF -> "app_routing_all"
         AppRoutingMode.ONLY_SELECTED -> "app_routing_selected"
         AppRoutingMode.BYPASS_SELECTED -> "app_routing_bypass"
-    },
-    language
-)
-
-fun TunStack.localizedName(language: String): String = Loc.get(
-    when (this) {
-        TunStack.GVISOR -> "tun_gvisor"
-        TunStack.SYSTEM -> "tun_system"
-    },
-    language
-)
-
-fun TunStack.localizedDescription(language: String): String = Loc.get(
-    when (this) {
-        TunStack.GVISOR -> "tun_gvisor_desc"
-        TunStack.SYSTEM -> "tun_system_desc"
     },
     language
 )
@@ -188,7 +163,6 @@ data class MainUiState(
     val healthCheckUrl: String = "https://www.gstatic.com/generate_204",
     val logs: List<String> = emptyList(),
     val isPinging: Boolean = false,
-    val tunStack: TunStack = TunStack.SYSTEM,
     val vpnModeEnabled: Boolean = true,
     val socksPort: String = "10808",
     val proxySharingEnabled: Boolean = false,
@@ -236,13 +210,29 @@ data class InstalledAppInfo(
 data class ImportOutcome(
     val count: Int,
     val isSubscription: Boolean,
+    val errorKey: String? = null,
 )
+
+private val SubscriptionUpdateResult.errorKey: String?
+    get() = when (issue) {
+        SubscriptionIssue.WEB_PAGE -> "subscription_web_page"
+        SubscriptionIssue.DEVICE_LIMIT -> "subscription_device_limit"
+        null -> null
+    }
 
 class MainScreenViewModel(
     private val appContext: Context
 ) : ViewModel() {
 
     private val prefs = appContext.getSharedPreferences("byebox_settings", Context.MODE_PRIVATE)
+
+    private val importMutex = Mutex()
+    private val subscriptionNamespace by lazy {
+        val key = "subscription_installation_id"
+        prefs.getString(key, null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString(key, it).apply()
+        }
+    }
 
     private val _configs = MutableStateFlow<List<ProxyConfig>>(emptyList())
     private val _subscriptionSources = MutableStateFlow<List<SubscriptionSource>>(emptyList())
@@ -262,7 +252,6 @@ class MainScreenViewModel(
     private val _lanBypassEnabled = MutableStateFlow(MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_BYPASS_LAN) != "2")
     private val _appRoutingMode = MutableStateFlow(readEnum(KEY_APP_ROUTING_MODE, AppRoutingMode.OFF))
     private val _appRoutingPackages = MutableStateFlow(readString(KEY_APP_ROUTING_PACKAGES, ""))
-    private val _tunStack = MutableStateFlow(readTunStack())
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     val installedApps: List<InstalledAppInfo> get() = _installedApps.value
     /** Реактивный источник того же списка — для Compose (collectAsStateWithLifecycle). */
@@ -408,7 +397,6 @@ class MainScreenViewModel(
         _healthCheckUrl,
         _logs,
         _isPinging,
-        _tunStack,
         _vpnModeEnabled,
         _socksPort,
         _proxySharingEnabled,
@@ -462,43 +450,42 @@ class MainScreenViewModel(
             healthCheckUrl = f.get(11),
             logs = f.get(12),
             isPinging = f.get(13),
-            tunStack = f.get(14),
-            vpnModeEnabled = f.get(15),
-            socksPort = f.get(16),
-            proxySharingEnabled = f.get(17),
-            muxEnabled = f.get(18),
-            fakeDnsEnabled = f.get(19),
-            fragmentEnabled = f.get(20),
-            ipv6Enabled = f.get(21),
-            startOnBootEnabled = f.get(22),
-            logLevel = f.get(23),
-            blockingEnabled = f.get(24),
-            sniffingEnabled = f.get(25),
-            confirmRemoveEnabled = f.get(26),
-            preferIpv6Enabled = f.get(27),
-            tapImpactScale = f.get(28),
-            cornerRoundness = f.get(29),
-            pulseEnabled = f.get(30),
-            glassmorphicBar = f.get(31),
-            maxBlurEnabled = f.get(32),
-            language = f.get(33),
-            darkThemeStyle = f.get(34),
-            profiles = f.get(35),
-            activeProfileId = f.get(36),
-            compactLayoutEnabled = f.get(37),
-            showFlagsEnabled = f.get(38),
-            customDnsServer = f.get(39),
-            customDirectRules = f.get(40),
-            customProxyRules = f.get(41),
-            routingDomainStrategy = f.get(42),
-            outboundDomainResolveMethod = f.get(43),
-            updateInfo = f.get(44),
-            isCheckingUpdate = f.get(45),
-            pingingConfigIds = f.get(46),
-            updateDownload = f.get(47),
-            autoCheckUpdates = f.get(48),
-            updateChannel = f.get(49),
-            autoReconnectNetwork = f.get(50)
+            vpnModeEnabled = f.get(14),
+            socksPort = f.get(15),
+            proxySharingEnabled = f.get(16),
+            muxEnabled = f.get(17),
+            fakeDnsEnabled = f.get(18),
+            fragmentEnabled = f.get(19),
+            ipv6Enabled = f.get(20),
+            startOnBootEnabled = f.get(21),
+            logLevel = f.get(22),
+            blockingEnabled = f.get(23),
+            sniffingEnabled = f.get(24),
+            confirmRemoveEnabled = f.get(25),
+            preferIpv6Enabled = f.get(26),
+            tapImpactScale = f.get(27),
+            cornerRoundness = f.get(28),
+            pulseEnabled = f.get(29),
+            glassmorphicBar = f.get(30),
+            maxBlurEnabled = f.get(31),
+            language = f.get(32),
+            darkThemeStyle = f.get(33),
+            profiles = f.get(34),
+            activeProfileId = f.get(35),
+            compactLayoutEnabled = f.get(36),
+            showFlagsEnabled = f.get(37),
+            customDnsServer = f.get(38),
+            customDirectRules = f.get(39),
+            customProxyRules = f.get(40),
+            routingDomainStrategy = f.get(41),
+            outboundDomainResolveMethod = f.get(42),
+            updateInfo = f.get(43),
+            isCheckingUpdate = f.get(44),
+            pingingConfigIds = f.get(45),
+            updateDownload = f.get(46),
+            autoCheckUpdates = f.get(47),
+            updateChannel = f.get(48),
+            autoReconnectNetwork = f.get(49)
         )
     }.stateIn(
         scope = viewModelScope,
@@ -516,7 +503,6 @@ class MainScreenViewModel(
     init {
         migrateBaseSettingsIfNeeded()
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
-        loadInstalledApps()
         loadDataFromMmkv()
 
         val filter = IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY)
@@ -528,28 +514,31 @@ class MainScreenViewModel(
         androidx.core.content.ContextCompat.registerReceiver(appContext, mMsgReceiver, filter, flags)
         MessageUtil.sendMsg2Service(appContext, AppConfig.MSG_REGISTER_CLIENT, "")
 
-        _connectionStatus.value = if (CoreServiceManager.isRunning()) {
-            startTrafficUpdates()
+        _connectionStatus.value = if (SessionStatsManager.isRunning(appContext)) {
             ConnectionStatus.CONNECTED
         } else {
             ConnectionStatus.DISCONNECTED
         }
+
+        if (_connectionStatus.value == ConnectionStatus.CONNECTED) startTrafficUpdates()
 
         if (_autoCheckUpdates.value && System.currentTimeMillis() >= remindLaterUntil) {
             checkForUpdates()
         }
         viewModelScope.launch {
             if (_autoRefreshSubsOnStartup.value) refreshSubscriptions(quick = true)
-            if (_autoPingOnStartup.value) testPings(silent = true)
+            if (_appMode.value != "tgws" && _autoPingOnStartup.value) testPings(silent = true)
         }
-        startPeriodicPing()
     }
 
-    private fun startPeriodicPing() {
-        viewModelScope.launch {
-            while (isActive) {
-                delay((_periodicPingIntervalSec.value.coerceAtLeast(5)) * 1000L)
-                if (_periodicPingEnabled.value) testPings(silent = true)
+    suspend fun runVisiblePingChecks() {
+        combine(_periodicPingEnabled, _periodicPingIntervalSec, _appMode) { enabled, seconds, mode ->
+            if (enabled && mode != "tgws") seconds.coerceAtLeast(5) * 1000L else null
+        }.collectLatest { interval ->
+            if (interval == null) return@collectLatest
+            while (currentCoroutineContext().isActive) {
+                delay(interval)
+                if (_configs.value.isNotEmpty()) runPingCheck(silent = true)
             }
         }
     }
@@ -711,24 +700,25 @@ class MainScreenViewModel(
     private fun startTrafficUpdates() {
         trafficJob?.cancel()
         trafficJob = viewModelScope.launch(Dispatchers.IO) {
-            while (isActive) {
-                delay(1000)
-                if (_connectionStatus.value != ConnectionStatus.CONNECTED) continue
+            _liveTraffic.subscriptionCount.collectLatest { count ->
+                if (count == 0) return@collectLatest
+                while (currentCoroutineContext().isActive && _connectionStatus.value == ConnectionStatus.CONNECTED) {
+                    val downloadBps = MmkvManager.decodeSettingsLong(AppConfig.PREF_SPEED_DOWNLOAD_BPS, 0L)
+                    val uploadBps = MmkvManager.decodeSettingsLong(AppConfig.PREF_SPEED_UPLOAD_BPS, 0L)
 
-                val downloadBps = MmkvManager.decodeSettingsLong(AppConfig.PREF_SPEED_DOWNLOAD_BPS, 0L)
-                val uploadBps = MmkvManager.decodeSettingsLong(AppConfig.PREF_SPEED_UPLOAD_BPS, 0L)
-
-                withContext(Dispatchers.Main) {
-                    val elapsed = SessionStatsManager.elapsedMillis()
-                    val sessionUp = SessionStatsManager.uploadBytes()
-                    val sessionDown = SessionStatsManager.downloadBytes()
-                    _liveTraffic.value = LiveTraffic(
-                        downloadSpeed = formatBytesPerSec(downloadBps),
-                        uploadSpeed = formatBytesPerSec(uploadBps),
-                        sessionDuration = if (elapsed > 0L) SessionStatsManager.formatElapsedFull(elapsed) else "--:--",
-                        sessionUpload = if (sessionUp > 0L) SessionStatsManager.formatBytes(sessionUp, _language.value) else "",
-                        sessionDownload = if (sessionDown > 0L) SessionStatsManager.formatBytes(sessionDown, _language.value) else ""
-                    )
+                    withContext(Dispatchers.Main) {
+                        val elapsed = SessionStatsManager.elapsedMillis()
+                        val sessionUp = SessionStatsManager.uploadBytes()
+                        val sessionDown = SessionStatsManager.downloadBytes()
+                        _liveTraffic.value = LiveTraffic(
+                            downloadSpeed = formatBytesPerSec(downloadBps),
+                            uploadSpeed = formatBytesPerSec(uploadBps),
+                            sessionDuration = if (elapsed > 0L) SessionStatsManager.formatElapsedFull(elapsed) else "--:--",
+                            sessionUpload = if (sessionUp > 0L) SessionStatsManager.formatBytes(sessionUp, _language.value) else "",
+                            sessionDownload = if (sessionDown > 0L) SessionStatsManager.formatBytes(sessionDown, _language.value) else ""
+                        )
+                    }
+                    delay(1000)
                 }
             }
         }
@@ -761,6 +751,7 @@ class MainScreenViewModel(
     fun selectConfig(id: String) {
         MmkvManager.setSelectServer(id)
         _activeConfigId.value = id
+        QuickControls.changed()
         
         // Autosave the selected server for the active profile preset
         val activeId = ProfilePresetManager.getActiveProfileId(appContext)
@@ -778,43 +769,43 @@ class MainScreenViewModel(
         if (_isPinging.value) return null
         _isPinging.value = true
         try {
-            addLog("[SYSTEM] Запуск тестирования задержки серверов...")
-            val healthUrl = _healthCheckUrl.value.trim()
-            val summary = PingProbe.probeConfigs(
-                _configs.value,
-                healthUrl,
-                onStart = { config -> _pingingConfigIds.value = _pingingConfigIds.value + config.id },
+            val candidates = _configs.value
+            val originalId = _activeConfigId.value
+            val originalProfile = _activeProfileId.value
+            val originalStatus = _connectionStatus.value
+            val healthUrl = _healthCheckUrl.value
+            val tcp = mutableMapOf<String, Int>()
+            addLog("[SYSTEM] Проверка доступности серверов через Xray")
+            PingProbe.probeConfigs(
+                candidates,
+                onStart = { _pingingConfigIds.value += it.id },
                 onResult = { config, ping ->
-                    _pingingConfigIds.value = _pingingConfigIds.value - config.id
-                    if (ping != null) {
-                        MmkvManager.encodeServerTestDelayMillis(config.id, ping.toLong())
-                        addLog("[PING] ${config.name} -> $ping ms")
-                    } else {
-                        MmkvManager.encodeServerTestDelayMillis(config.id, 999L)
-                        addLog("[PING] ${config.name} -> timeout")
-                    }
+                    _pingingConfigIds.value -= config.id
+                    if (ping != null) tcp[config.id] = ping
                 }
             )
-            addLog("[SYSTEM] Тестирование пинга завершено: ${summary.ok} ok, ${summary.failed} timeout.")
-            // Нужны свежие пинги из MMKV прямо сейчас — дожидаемся загрузки,
-            // а не запускаем её асинхронно (иначе _configs.value ещё старый).
+            val result = PingProbe.fastestVerified(candidates, tcp) { config ->
+                _pingingConfigIds.value += config.id
+                val delay = PingProbe.probeOutbound(appContext, config.id, healthUrl)
+                _pingingConfigIds.value -= config.id
+                if (_configs.value.any { it.id == config.id }) {
+                    MmkvManager.recordOutboundProbe(config.id, delay)
+                }
+                delay
+            }
             loadDataFromMmkvAwait()
-
-            val responsive = _configs.value
-                .filter { it.ping != null && it.ping < 999 && it.failureCount < 3 }
-            val best = responsive.minByOrNull { it.ping ?: Int.MAX_VALUE }
-                ?: _configs.value
-                    .filter { it.ping != null && it.ping < 999 }
-                    .minByOrNull { it.ping ?: Int.MAX_VALUE }
-
-            if (best == null) {
-                showToast(Loc.get("toast_no_configs", _language.value))
+            if (_activeConfigId.value != originalId || _activeProfileId.value != originalProfile ||
+                _connectionStatus.value != originalStatus || _healthCheckUrl.value != healthUrl
+            ) return null
+            if (result == null) {
+                val key = if (candidates.isEmpty()) "toast_no_configs" else "toast_proxy_probe_failed"
+                showToast(Loc.get(key, _language.value))
                 return null
             }
-
+            val (best, delay) = result
+            if (_configs.value.none { it.id == best.id }) return null
             selectConfig(best.id)
-            addLog("[SYSTEM] Выбран лучший сервер: ${best.name} (${best.ping?.let { "$it ms" } ?: "N/A"})")
-            showToast(String.format(Loc.get("toast_best_server", _language.value), best.name))
+            addLog("[SYSTEM] Проверка через Xray пройдена за $delay мс")
             return kotlinx.coroutines.withTimeoutOrNull(2000L) {
                 uiState.first { it.activeConfigId == best.id }
                 best.id
@@ -842,7 +833,8 @@ class MainScreenViewModel(
                 )
             } else {
                 showToast(
-                    if (outcome.isSubscription) Loc.get("toast_loaded_zero", _language.value)
+                    if (outcome.errorKey != null) Loc.get(outcome.errorKey, _language.value)
+                    else if (outcome.isSubscription) Loc.get("toast_loaded_zero", _language.value)
                     else Loc.get("toast_invalid_link", _language.value)
                 )
             }
@@ -854,34 +846,11 @@ class MainScreenViewModel(
         val isSubscription = trimmedUrl.startsWith("http://", ignoreCase = true) ||
             trimmedUrl.startsWith("https://", ignoreCase = true)
         if (isSubscription) {
-            addLog("[INFO] Добавление подписки по ссылке: $trimmedUrl")
+            addLog("[INFO] Добавление подписки")
             val result = withContext(Dispatchers.IO) {
-                val subscriptions = MmkvManager.decodeSubscriptions()
-                var existingSub = subscriptions.find { it.subscription.url == trimmedUrl }
-                val subId = existingSub?.guid ?: Utils.getUuid()
-
-                if (existingSub == null) {
-                    val uri = try { URI(Utils.fixIllegalUrl(trimmedUrl)) } catch (e: Exception) { null }
-                    val host = uri?.host ?: Loc.get("fallback_subscription", _language.value)
-                    // Happ/XTLS subscriptions may carry a title in the URL fragment
-                    // (#Title or #Title?installid=...) — strip params and decode it.
-                    val fragmentTitle = uri?.fragment
-                        ?.substringBefore('?')
-                        ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
-                        ?.trim()
-                        ?.takeIf { it.isNotBlank() }
-                    val remarks = fragmentTitle ?: host
-
-                    val subItem = SubscriptionItem().apply {
-                        this.remarks = remarks
-                        this.url = trimmedUrl
-                        this.enabled = true
-                    }
-                    MmkvManager.encodeSubscription(subId, subItem)
-                    existingSub = SubscriptionCache(subId, subItem)
+                importMutex.withLock {
+                    importHttpSubscription(trimmedUrl)
                 }
-
-                AngConfigManager.updateConfigViaSub(existingSub)
             }
             loadDataFromMmkv()
             if (result.configCount > 0) {
@@ -889,7 +858,7 @@ class MainScreenViewModel(
             } else {
                 addLog("[ERROR] Не удалось загрузить сервера из подписки.")
             }
-            return ImportOutcome(result.configCount, isSubscription = true)
+            return ImportOutcome(result.configCount, isSubscription = true, errorKey = result.errorKey)
         } else {
             val (configCount, _) = withContext(Dispatchers.IO) {
                 AngConfigManager.importBatchConfig(trimmedUrl, "", true)
@@ -904,6 +873,52 @@ class MainScreenViewModel(
         }
     }
 
+    private fun importHttpSubscription(trimmedUrl: String): SubscriptionUpdateResult {
+        val subscriptions = MmkvManager.decodeSubscriptions()
+        var existingSub = subscriptions.find { it.subscription.url == trimmedUrl }
+        val subId = existingSub?.guid ?: Utils.getUuid()
+
+        val created = existingSub == null
+        if (existingSub == null) {
+            val uri = try { URI(Utils.fixIllegalUrl(trimmedUrl)) } catch (e: Exception) { null }
+            val host = uri?.host ?: Loc.get("fallback_subscription", _language.value)
+            // Happ/XTLS subscriptions may carry a title in the URL fragment
+            // (#Title or #Title?installid=...) — strip params and decode it.
+            val fragmentTitle = uri?.fragment
+                ?.substringBefore('?')
+                ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+            val remarks = fragmentTitle ?: host
+
+            val subItem = SubscriptionItem().apply {
+                this.remarks = remarks
+                this.url = trimmedUrl
+                this.enabled = true
+                this.hwid = initialSubscriptionHwid(subscriptionNamespace, trimmedUrl)
+            }
+            MmkvManager.encodeSubscription(subId, subItem)
+            existingSub = SubscriptionCache(subId, subItem)
+        }
+
+        return AngConfigManager.updateConfigViaSub(existingSub).also { update ->
+            if (created && update.issue == SubscriptionIssue.WEB_PAGE &&
+                MmkvManager.decodeServerList(subId).isEmpty()
+            ) {
+                MmkvManager.removeSubscription(subId)
+            }
+        }
+    }
+
+    private fun showSubscriptionUpdate(result: SubscriptionUpdateResult) {
+        val problem = result.errorKey
+        if (result.configCount == 0 && problem != null) {
+            showToast(Loc.get(problem, _language.value))
+        } else {
+            showToast(String.format(Loc.get("toast_updated_servers", _language.value), result.configCount))
+        }
+    }
+
     fun refreshSubscriptions(quick: Boolean = false) {
         viewModelScope.launch {
             addLog("[SYSTEM] Обновление подписок...")
@@ -912,7 +927,7 @@ class MainScreenViewModel(
                 AngConfigManager.updateConfigViaSubAll(quick = quick)
             }
             addLog("[SYSTEM] Обновлено конфигураций: ${result.configCount}, Успешно: ${result.successCount}, Ошибок: ${result.failureCount}")
-            showToast(String.format(Loc.get("toast_updated_servers", _language.value), result.configCount))
+            showSubscriptionUpdate(result)
             loadDataFromMmkv()
         }
     }
@@ -931,7 +946,7 @@ class MainScreenViewModel(
                 AngConfigManager.updateConfigViaSub(cache)
             }
             addLog("[SYSTEM] Обновлено конфигураций: ${result.configCount}, Ошибок: ${result.failureCount}")
-            showToast(String.format(Loc.get("toast_updated_servers", _language.value), result.configCount))
+            showSubscriptionUpdate(result)
             loadDataFromMmkv()
         }
     }
@@ -975,7 +990,7 @@ class MainScreenViewModel(
         sub.hwid = cleanHwid.ifBlank { null }
         MmkvManager.encodeSubscription(sourceId, sub)
         loadDataFromMmkv()
-        addLog("[SYSTEM] HWID источника: ${sub.remarks} -> \"${sub.hwid ?: "(пусто)"}\"")
+        addLog("[SYSTEM] Идентификатор устройства для подписки обновлён")
         showToast(Loc.get("toast_hwid_saved", _language.value))
     }
 
@@ -1043,10 +1058,14 @@ class MainScreenViewModel(
      * possible), then persisted both as the typed profile and as the raw JSON
      * so CUSTOM/expanded configs keep their full outbound payload.
      */
-    fun saveConfigFromJson(configId: String, rawJson: String) {
+    fun saveConfigFromJson(configId: String, rawJson: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val parsed = CustomFmt.parseFull(rawJson) ?: return@withContext false
+                val parsed = try {
+                    CustomFmt.parseFull(rawJson)
+                } catch (_: RuntimeException) {
+                    null
+                } ?: return@withContext false
                 val oldProfile = MmkvManager.decodeServerConfig(configId)
                 if (oldProfile != null) {
                     parsed.subscriptionId = oldProfile.subscriptionId
@@ -1062,44 +1081,43 @@ class MainScreenViewModel(
             if (result) {
                 loadDataFromMmkv()
                 showToast(Loc.get("toast_config_updated", _language.value))
-            } else {
-                showToast(Loc.get("json_editor_invalid", _language.value))
             }
+            onResult(result)
         }
     }
 
     fun testPings(silent: Boolean = false) {
-        viewModelScope.launch {
-            if (_isPinging.value) return@launch
-            _isPinging.value = true
-            try {
-                addLog("[SYSTEM] Запуск тестирования задержки серверов...")
-                val healthUrl = _healthCheckUrl.value.trim()
-                val summary = PingProbe.probeConfigs(
-                    _configs.value,
-                    healthUrl,
-                    onStart = { config -> _pingingConfigIds.value = _pingingConfigIds.value + config.id },
-                    onResult = { config, ping ->
-                        _pingingConfigIds.value = _pingingConfigIds.value - config.id
-                        if (ping != null) {
-                            MmkvManager.encodeServerTestDelayMillis(config.id, ping.toLong())
-                            addLog("[PING] ${config.name} -> $ping ms")
-                        } else {
-                            MmkvManager.encodeServerTestDelayMillis(config.id, 999L)
-                            addLog("[PING] ${config.name} -> timeout")
-                        }
+        viewModelScope.launch { runPingCheck(silent) }
+    }
+
+    private suspend fun runPingCheck(silent: Boolean) {
+        if (_isPinging.value) return
+        _isPinging.value = true
+        try {
+            if (!silent) addLog("[SYSTEM] Запуск тестирования задержки серверов...")
+            val summary = PingProbe.probeConfigs(
+                _configs.value,
+                onStart = { config -> _pingingConfigIds.value = _pingingConfigIds.value + config.id },
+                onResult = { config, ping ->
+                    _pingingConfigIds.value = _pingingConfigIds.value - config.id
+                    if (ping != null) {
+                        MmkvManager.encodeServerTestDelayMillis(config.id, ping.toLong())
+                        if (!silent) addLog("[PING] ${config.name} -> $ping ms")
+                    } else {
+                        MmkvManager.encodeServerTestDelayMillis(config.id, 0L)
+                        if (!silent) addLog("[PING] ${config.name} -> timeout")
                     }
-                )
-                addLog("[SYSTEM] Тестирование пинга завершено: ${summary.ok} ok, ${summary.failed} timeout.")
-                if (!silent) {
-                    showToast(String.format(Loc.get("toast_ping_updated", _language.value), summary.ok, summary.total))
-                    triggerHaptic(HapticType.SUCCESS)
                 }
-                loadDataFromMmkv()
-            } finally {
-                _isPinging.value = false
-                _pingingConfigIds.value = emptySet()
+            )
+            if (!silent) addLog("[SYSTEM] Тестирование пинга завершено: ${summary.ok} ok, ${summary.failed} timeout.")
+            if (!silent) {
+                showToast(String.format(Loc.get("toast_ping_updated", _language.value), summary.ok, summary.total))
+                triggerHaptic(HapticType.SUCCESS)
             }
+            loadDataFromMmkv()
+        } finally {
+            _isPinging.value = false
+            _pingingConfigIds.value = emptySet()
         }
     }
 
@@ -1112,12 +1130,15 @@ class MainScreenViewModel(
             _pingingConfigIds.value = _pingingConfigIds.value + activeId
             try {
                 addLog("[SYSTEM] Тестирование задержки активного сервера ${activeConfig.name}...")
-                val ping = PingProbe.probeTcpLatency(activeConfig) ?: 999
-                MmkvManager.encodeServerTestDelayMillis(activeId, ping.toLong())
-                addLog("[PING] ${activeConfig.name} -> $ping ms")
-                showToast(String.format(Loc.get("toast_ping_result", _language.value), ping))
+                val ping = PingProbe.probeOutbound(appContext, activeId, _healthCheckUrl.value)
+                if (_activeConfigId.value != activeId) return@launch
+                MmkvManager.recordOutboundProbe(activeId, ping)
+                val message = if (ping == null) Loc.get("toast_proxy_probe_failed", _language.value)
+                    else String.format(Loc.get("toast_ping_result", _language.value), ping)
+                addLog("[PING] $message")
+                showToast(message)
                 loadDataFromMmkv()
-                triggerHaptic(if (ping < 999) HapticType.SUCCESS else HapticType.ERROR)
+                triggerHaptic(if (ping != null) HapticType.SUCCESS else HapticType.ERROR)
             } finally {
                 _isPinging.value = false
                 _pingingConfigIds.value = emptySet()
@@ -1133,10 +1154,8 @@ class MainScreenViewModel(
             _isPinging.value = true
             try {
                 addLog("[SYSTEM] Пинг источника: $sourceName (${configs.size})")
-                val healthUrl = _healthCheckUrl.value.trim()
                 val summary = PingProbe.probeConfigs(
                     configs,
-                    healthUrl,
                     onStart = { config -> _pingingConfigIds.value = _pingingConfigIds.value + config.id },
                     onResult = { config, ping ->
                         _pingingConfigIds.value = _pingingConfigIds.value - config.id
@@ -1144,7 +1163,7 @@ class MainScreenViewModel(
                             MmkvManager.encodeServerTestDelayMillis(config.id, ping.toLong())
                             addLog("[PING] ${config.name} -> $ping ms")
                         } else {
-                            MmkvManager.encodeServerTestDelayMillis(config.id, 999L)
+                            MmkvManager.encodeServerTestDelayMillis(config.id, 0L)
                             addLog("[PING] ${config.name} -> timeout")
                         }
                     }
@@ -1197,6 +1216,7 @@ class MainScreenViewModel(
 
         _vpnModeEnabled.value = enabled
         MmkvManager.encodeSettings(AppConfig.PREF_MODE, if (enabled) "VPN" else "PROXY")
+        QuickControls.changed()
         addLog("[SYSTEM] Режим VPN: ${if (enabled) "включен" else "локальный прокси"}")
         showToast(if (enabled) Loc.get("toast_vpn_mode", _language.value) else Loc.get("toast_local_proxy_mode", _language.value))
     }
@@ -1279,17 +1299,6 @@ class MainScreenViewModel(
         prefs.edit().putStringSet("base_app_routing_packages", emptySet())?.apply()
         propagateActiveProfile()
         showToast(Loc.get("toast_apps_cleared", _language.value))
-    }
-
-    fun changeTunStack(stack: TunStack) {
-
-        _tunStack.value = stack
-        writeString("base_tun_stack", stack.name)
-        // Стек ядра читается при сборке конфига, поэтому храним его в MMKV.
-        MmkvManager.encodeSettings(AppConfig.PREF_TUN_STACK, TunStackMapping.toXrayValue(stack.name))
-        propagateActiveProfile()
-        addLog("[SYSTEM] TUN стек: ${stack.localizedName(_language.value)}")
-        showToast(String.format(Loc.get("toast_tun_stack", _language.value), stack.localizedName(_language.value)))
     }
 
     fun changeHealthCheckUrl(value: String) {
@@ -1467,17 +1476,12 @@ class MainScreenViewModel(
     fun changeActiveProfileId(id: String) {
         val list = _profiles.value
         val profile = list.find { it.id == id } ?: return
+        if (_activeProfileId.value == id) return
 
         isApplyingProfilePreset = true
         try {
-            ProfilePresetManager.switchActiveProfile(appContext, id)
+            if (!ProfilePresetManager.switchActiveProfile(appContext, id)) return
             loadDataFromMmkv()
-
-            // If service is running, toggle it to apply new Xray settings/server config
-            val isVpnRunning = MmkvManager.decodeSettingsBool(AppConfig.PREF_TILE_VPN_RUNNING, false)
-            if (isVpnRunning) {
-                MessageUtil.sendMsg2Service(appContext, AppConfig.MSG_STATE_RESTART, "")
-            }
         } finally {
             isApplyingProfilePreset = false
         }
@@ -1504,10 +1508,6 @@ class MainScreenViewModel(
             try {
                 ProfilePresetManager.applyProfile(appContext, updated)
                 loadDataFromMmkv()
-                val isVpnRunning = MmkvManager.decodeSettingsBool(AppConfig.PREF_TILE_VPN_RUNNING, false)
-                if (isVpnRunning) {
-                    MessageUtil.sendMsg2Service(appContext, AppConfig.MSG_STATE_RESTART, "")
-                }
             } finally {
                 isApplyingProfilePreset = false
             }
@@ -1587,8 +1587,10 @@ class MainScreenViewModel(
     fun testHealthCheckUrl() {
         val url = _healthCheckUrl.value
         viewModelScope.launch {
-            val ok = PingProbe.probeResource(url)
-            addLog("[SYSTEM] Проверка ресурса $url: ${if (ok) "ok" else "failed"}")
+            val active = _activeConfigId.value
+            val ok = if (active == null) PingProbe.probeResource(url)
+                else PingProbe.probeOutbound(appContext, active, url) != null
+            addLog("[SYSTEM] Проверка ресурса: ${if (ok) "ok" else "failed"}")
             showToast(if (ok) Loc.get("toast_resource_ok", _language.value) else Loc.get("toast_resource_fail", _language.value))
         }
     }
@@ -1677,19 +1679,6 @@ class MainScreenViewModel(
         return enumValues<T>().firstOrNull { it.name == value } ?: fallback
     }
 
-    /**
-     * Стек TUN — источник истины в MMKV (его читает сборка конфига ядра).
-     * Для существующих установок предусмотрен откат на прежний ключ в
-     * SharedPreferences, чтобы выбор пользователя не терялся при обновлении.
-     */
-    private fun readTunStack(): TunStack {
-        val fromMmkv = MmkvManager.decodeSettingsString(AppConfig.PREF_TUN_STACK)
-        if (!fromMmkv.isNullOrBlank()) {
-            return TunStack.values().firstOrNull { it.xrayValue == fromMmkv } ?: TunStack.SYSTEM
-        }
-        return readEnum(KEY_TUN_STACK, readEnum("base_tun_stack", TunStack.SYSTEM))
-    }
-
     private fun readBoolean(key: String, fallback: Boolean): Boolean {
         return prefs.getBoolean(key, fallback)
     }
@@ -1698,28 +1687,17 @@ class MainScreenViewModel(
         return prefs.getString(key, fallback) ?: fallback
     }
 
-    private fun loadInstalledApps() {
+    private var appsLoading = false
+
+    fun ensureInstalledApps() {
+        if (appsLoading || _installedApps.value.isNotEmpty()) return
+        appsLoading = true
         viewModelScope.launch {
-            val pm = appContext.packageManager
-            val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
+            try {
+                _installedApps.value = loadInstalledApps(appContext)
+            } finally {
+                appsLoading = false
             }
-            val resolveInfos = withContext(Dispatchers.IO) {
-                pm.queryIntentActivities(launcherIntent, 0)
-                    .filter { it.activityInfo?.packageName != appContext.packageName }
-                    .distinctBy { it.activityInfo?.packageName }
-            }
-            val apps = resolveInfos.map { ri ->
-                val packageName = ri.activityInfo?.packageName.orEmpty()
-                val label = ri.loadLabel(pm).toString().ifBlank { packageName }
-                val appInfo = runCatching { pm.getApplicationInfo(packageName, 0) }.getOrNull()
-                val isSystem = appInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM) != 0
-                InstalledAppInfo(label = label, packageName = packageName, isSystem = isSystem)
-            }.sortedWith(
-                compareBy<InstalledAppInfo> { it.label.lowercase(Locale.getDefault()) }
-                    .thenBy { it.packageName }
-            )
-            _installedApps.value = apps
         }
     }
 
@@ -1867,6 +1845,7 @@ class MainScreenViewModel(
         _glassmorphicBar.value = prefs.getBoolean("pref_glassmorphic_bar", true)
         _maxBlurEnabled.value = prefs.getBoolean("pref_max_blur", true)
         _language.value = prefs.getString("pref_language", "system") ?: "system"
+        QuickControls.changed()
         _profiles.value = ProfilePresetManager.loadProfiles(appContext)
         _activeProfileId.value = ProfilePresetManager.getActiveProfileId(appContext)
         _darkThemeStyle.value = readEnum(KEY_DARK_THEME_STYLE, DarkThemeStyle.STANDARD)
@@ -1901,7 +1880,6 @@ class MainScreenViewModel(
             readString("base_app_routing_packages_str", "")
         )
         // Стек TUN ядро читает из MMKV — это единственный источник истины.
-        _tunStack.value = readTunStack()
         _routingDomainStrategy.value = MmkvManager.decodeSettingsString(AppConfig.PREF_ROUTING_DOMAIN_STRATEGY) ?: "AsIs"
         _outboundDomainResolveMethod.value = MmkvManager.decodeSettingsString(AppConfig.PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD) ?: "0"
     }
@@ -1993,7 +1971,7 @@ class MainScreenViewModel(
         
         isApplyingProfilePreset = true
         try {
-            ProfilePresetManager.applyProfile(appContext, activeProfile)
+            ProfilePresetManager.applyProfile(appContext, activeProfile, assignServer = false)
         } finally {
             isApplyingProfilePreset = false
         }
@@ -2007,7 +1985,6 @@ class MainScreenViewModel(
         private const val KEY_APP_ROUTING_MODE = "app_routing_mode"
         private const val KEY_APP_ROUTING_PACKAGES = "app_routing_packages"
         private const val KEY_HEALTH_CHECK_URL = "health_check_url"
-        private const val KEY_TUN_STACK = "tun_stack"
         private const val KEY_DARK_THEME_STYLE = "pref_dark_theme_style"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_UPDATE_CHANNEL = "update_channel"

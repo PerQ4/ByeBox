@@ -7,7 +7,8 @@ import android.os.Looper
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.perqa.byebox.data.ProxyConfig
+import com.perqa.byebox.data.SettingsProfileData
 import com.perqa.byebox.theme.*
 import com.perqa.byebox.ui.main.dashboard.*
 import java.io.File
@@ -50,7 +52,7 @@ class DesignRenderTest {
                         Box(Modifier.fillMaxSize()) {
                             Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                                 content = content)
-                            MainTabBar(tab, {}, onAction = {}, glassmorphic = false, modifier = Modifier.align(Alignment.BottomCenter))
+                            if (tab.isNotEmpty()) MainTabBar(tab, {}, onAction = {}, glassmorphic = false, modifier = Modifier.align(Alignment.BottomCenter))
                         }
                     }
                 }
@@ -67,7 +69,9 @@ class DesignRenderTest {
         val file = File("build/design/$name.png")
         file.parentFile?.mkdirs()
         file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        check((0 until h step 8).map { image.getPixel(w / 2, it) }.distinct().size > 3)
+        val colors = mutableSetOf<Int>()
+        for (y in 0 until h step 8) for (x in 0 until w step 8) colors += image.getPixel(x, y)
+        check(colors.size > 12) { "Empty preview: $name" }
         controller.pause().stop().destroy()
     }
 
@@ -95,6 +99,199 @@ class DesignRenderTest {
                 ServerItemCard(it, it == sample, onSelect = {}, onDelete = {})
             }
         }
+    }
+
+    @Test fun adaptiveControls() {
+        render("form-compact-dark", "", 320, 1.4f) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ServerAddressFields("server.example", {}, "65535", {}, "ru")
+                Spacer(Modifier.height(16.dp))
+                SegmentedSelector(
+                    "Транспорт", listOf("tcp" to "TCP", "ws" to "WebSocket", "grpc" to "gRPC"), "ws", {}
+                )
+                Spacer(Modifier.height(16.dp))
+                SegmentedSelector(
+                    "Ветка обновлений", listOf(0 to "Стабильная", 1 to "Экспериментальная"), 1, {}
+                )
+            }
+        }
+        render("key-compact", "", 320, 1.4f) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                val rows = TgwsRows("ru", 1f, "expressive")
+                TgwsEditorForm(rows, TgwsField.Secret, rows.label("key"), "01".repeat(16), {}, {})
+            }
+        }
+        render("home-compact-dark", "main", 320, 1.4f) {
+            ConnectionPanel("VPN подключён", "Системный DNS", ConnectionStatus.CONNECTED, "ru", true, false,
+                LiveTraffic("2.4 MB/s", "142 KB/s", "00:14:32", "306 MB", "18 MB")) {}
+            CockpitServerCard(sample, {}, {})
+        }
+        render("servers-compact", "proxies", 320, 1.4f) {
+            ProxySearchField("", {}, {})
+            ServerItemCard(sample, true, onSelect = {}, onDelete = {})
+            ServerItemCard(sample.copy(id = "2", name = "Хельсинки · Финляндия"), false,
+                onSelect = {}, onDelete = {})
+        }
+        render("tgws-panel", "", 320, 1.4f) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(vertical = 12.dp)) {
+                    TelegramExpandedContent(androidx.compose.ui.platform.LocalContext.current, "ru",
+                        false, true, 4, "1443", "packages", {}, "expressive")
+                }
+            }
+        }
+    }
+
+    @Test fun tgwsSettings() {
+        fun settings(name: String, width: Int, font: Float) {
+            render(name, "", width, font) {
+                SectionHeader("Telegram", "ru", {})
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    TgWsProxySettingsContent()
+                }
+            }
+        }
+        settings("tgws-settings", 412, 1f)
+        settings("tgws-compact-dark", 320, 1.4f)
+        render("tgws-extra-dark", "") {
+            SectionHeader("Telegram", "ru", {})
+            val rows = TgwsRows("ru", 1f, "expressive")
+            with(rows) {
+                SettingsGroup(label("performance")) {
+                    TgwsNumberRow(4, {}, false, scale, corners, language)
+                    TgwsNumberRow(0, {}, true, scale, corners, language)
+                }
+                SettingsGroup(label("core_title")) {
+                    Edit(androidx.compose.material.icons.Icons.Default.Key, label("key"), "abc", TgwsField.Secret, top = true) {}
+                    Edit(androidx.compose.material.icons.Icons.Default.CloudQueue, label("worker_domains"), "", TgwsField.Worker, bottom = true) {}
+                }
+            }
+        }
+    }
+
+    @Test fun jsonEditorPreservesRejectedDraft() {
+        val editor = JsonEditorState("original")
+        var saved = false
+        editor.edit("{")
+        editor.save({ _, _ -> error("Invalid JSON") }, { saved = true })
+        check(editor.error == "json_editor_invalid")
+        editor.edit("{}")
+        var complete: ((Boolean) -> Unit)? = null
+        editor.save({ _, result -> complete = result }, { saved = true })
+        editor.edit("blocked while saving")
+        editor.save({ _, _ -> error("Duplicate submission") }, {})
+        check(editor.saving && editor.text == "{}")
+        checkNotNull(complete)(false)
+        check(!saved && !editor.saving && editor.error == "json_editor_rejected" && editor.text == "{}")
+        render("json-compact-dark", "", 320, 1.4f) {
+            JsonEditorContent(editor, "Амстердам", "ru", {}, {})
+        }
+        editor.edit("""{"outbounds":[{"protocol":"freedom"}]}""")
+        editor.save({ _, result -> result(true) }, { saved = true })
+        check(saved && editor.error == null)
+        editor.reset()
+        check(!editor.changed)
+    }
+
+    @Test fun secondaryScreens() {
+        render("welcome", "") { WelcomeStep("ru", SetupMode.Both, {}, {}, {}, {}) }
+        render("logs", "") {
+            SectionHeader(Loc.get("title_logs", "ru"), "ru", {})
+            LogPanel("ru", listOf("[INFO] Подключено", "[WARNING] Задержка 150 мс",
+                "[ERROR] Время ожидания истекло"), 0, {}, {}, {})
+        }
+        render("logs-dark", "", width = 320, font = 1.4f) {
+            SectionHeader(Loc.get("title_logs", "ru"), "ru", {})
+            LogPanel("ru", emptyList(), 1, {}, {}, {})
+        }
+        render("telegram-dark", "", width = 320, font = 1.4f) {
+            SectionHeader("Telegram", "ru", {})
+            TgwsNumberRow(4, {}, false, 1f, "expressive", "ru")
+            TgwsNumberRow(0, {}, true, 1f, "expressive", "ru")
+        }
+        render("sort", "", width = 320, font = 1.4f) { ProxyToolsSheet(NodeSortMode.PING, {}) }
+        render("camera-dark", "") { ScannerOverlay("ru", false, {}, {}) }
+        render("profile", "", width = 320, font = 1.4f) {
+            SectionHeader(Loc.get("profile_settings", "ru"), "ru", {})
+            SettingsGroup(Loc.get("vpn_group_title", "ru")) {
+                SettingsSwitchRow(Loc.get("ipv6_tunnel", "ru"), Loc.get("ipv6_tunnel_sub", "ru"),
+                    true, top = true, onCheckedChange = {})
+                SettingsSwitchRow(Loc.get("prefer_ipv6", "ru"), Loc.get("prefer_ipv6_sub", "ru"),
+                    false, bottom = true, onCheckedChange = {})
+            }
+        }
+    }
+
+    @Test fun pickersAndUpdates() {
+        val presets = listOf(SettingsProfileData(id = "base", name = "По умолчанию"),
+            SettingsProfileData(id = "2", name = "Домашняя сеть", assignedConfigId = "FASTEST"))
+        render("manage", "") {
+            QuickSwitchManagerScreen(presets, "base", listOf(sample), {}, {}, {}, {}, {}, {}, MainUiState(language = "ru"))
+        }
+        render("edit-dark", "") {
+            QuickSwitchEditScreen(presets.last(), listOf(sample), emptyList(), {}, MainUiState(language = "ru"), {}, {})
+        }
+        render("presets", "") {
+            ProfileServerChoices(listOf(sample), "FASTEST", {}, "ru")
+        }
+        render("update", "", width = 320, font = 1.4f) {
+            UpdateContent("1.6.0-beta.2", "### Интерфейс\n- Обновлены настройки и журнал.",
+                com.perqa.byebox.core.UpdateDownloadState.Idle, "ru", {}, {}, {}, {})
+        }
+        render("tiles", "") {
+            SectionHeader(Loc.get("tiles_title", "ru"), "ru", {})
+            QuickSettingsTilesPage(1f, "expressive", "ru", true)
+        }
+        render("camera-live-dark", "") { ScannerOverlay("en", true, {}, {}) }
+    }
+
+    @Test fun quickProfiles() {
+        val items = listOf("Дом", "Работа", "В дороге").map { com.perqa.byebox.controls.Preset(it, it) }
+        render("quick-profiles", "") {
+            com.perqa.byebox.controls.ProfilePicker(com.perqa.byebox.controls.Profiles(items, "Работа"),
+                androidx.compose.ui.platform.LocalContext.current, {}, {})
+        }
+    }
+
+    @Test fun widgetGallery() {
+        render("widget-gallery", "") {
+            com.perqa.byebox.widget.WidgetGallery(androidx.compose.ui.platform.LocalContext.current, true, true)
+        }
+    }
+
+    @Test fun setupScreens() {
+        render("welcome-dark", "", width = 320, font = 1.4f) {
+            WelcomeStep("ru", SetupMode.Telegram, {}, {}, {}, {})
+        }
+        render("guide", "") { SetupGuide("ru", SetupMode.Both, 0, false, {}, {}, {}, {}) }
+        render("guide-dark", "") { SetupGuide("ru", SetupMode.Telegram, 0, true, {}, {}, {}, {}) }
+        render("guide-vpn", "") { SetupGuide("en", SetupMode.Vpn, 3, true, {}, {}, {}, {}) }
+        render("import", "") { ImportStep("zh", "", false, "onboarding_sub_fail", {}, {}) }
+    }
+
+    @Test fun modeOptions() {
+        check(SetupMode.entries.map { it.id }.toSet() == setOf("vpn", "both", "tgws"))
+        check(SetupMode.Telegram.options() == listOf(SetupPage.Appearance, SetupPage.Tiles))
+        check(SetupMode.Vpn.options() == SetupMode.Both.options())
+        check(SetupPage.Dns in SetupMode.Vpn.options())
+        for (locale in listOf("ru", "en", "zh")) {
+            for (mode in SetupMode.entries) {
+                val key = "setup_${mode.id}"
+                check(Loc.get(key, locale) != key)
+            }
+        }
+    }
+
+    @Test fun bufferSteps() {
+        var current = 0
+        check(adjacentBufferKb(0, false) == 0)
+        while (current < 4096) {
+            val next = adjacentBufferKb(current, true)
+            check(next > current && next <= 4096)
+            check(adjacentBufferKb(next, false) == current)
+            current = next
+        }
+        check(adjacentBufferKb(4096, true) == 4096)
     }
 
     @Test fun largeType() {

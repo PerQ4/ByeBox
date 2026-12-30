@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,12 +22,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -34,25 +34,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.lifecycle.Lifecycle
 import com.perqa.byebox.MainActivity
 import com.perqa.byebox.findActivity
 import com.perqa.byebox.theme.DarkThemeStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen(
@@ -63,6 +65,10 @@ fun MainScreen(
     val context = LocalContext.current
     val viewModel: MainScreenViewModel = viewModel ?: viewModel { MainScreenViewModel(context.applicationContext) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, viewModel) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.runVisiblePingChecks() }
+    }
 
     // Тост-сообщения приходят очередью: показываем их по одному, не теряя
     // серию быстрых сообщений (раньше следующее перетирало предыдущее).
@@ -83,7 +89,7 @@ fun MainScreen(
             val visibleTabs = tabOrder.filter { isTabVisible(it, appMode) }
             var selectedTab by rememberSaveable { mutableStateOf(viewModel.defaultTabId.value ?: "main") }
             val currentTabId = if (selectedTab in visibleTabs) selectedTab else (visibleTabs.firstOrNull() ?: "settings")
-            var showModeDialog by remember { mutableStateOf(false) }
+            var showModeDialog by rememberSaveable { mutableStateOf(false) }
             var showBottomBar by remember { mutableStateOf(true) }
             var showImportDialog by remember { mutableStateOf(false) }
             var speedDialExpanded by remember { mutableStateOf(false) }
@@ -167,35 +173,35 @@ fun MainScreen(
                     cornerRoundness = state.cornerRoundness,
                     configs = state.configs,
                     uiState = state,
+                    initialMode = appMode,
+                    onRequestApps = viewModel::ensureInstalledApps,
                     onImportSubscription = viewModel::importSubscriptionFromUrl,
                     onFinish = { result ->
-                        viewModel.setOnboardingDone()
-                        viewModel.changeLanguage(result.language)
-                        viewModel.setAppMode(result.appMode)
-                        RoutingProfile.entries.firstOrNull { it.name == result.routingProfile }
-                            ?.let { viewModel.changeRoutingProfile(it) }
-                        viewModel.changeAppRoutingMode(
-                            AppRoutingMode.entries.firstOrNull { it.name == result.appRoutingMode }
-                                ?: AppRoutingMode.OFF
-                        )
-                        viewModel.changeAppRoutingPackages(result.perAppPackages.sorted().joinToString("\n"))
-                        viewModel.changeCustomDnsServer(result.customDnsServer)
-                        DnsServer.entries.firstOrNull { it.name == result.dnsServer }
-                            ?.let { viewModel.changeDnsServer(it) }
-                        TunStack.entries.firstOrNull { it.name == result.tunStack }
-                            ?.let { viewModel.changeTunStack(it) }
-                        viewModel.changeCornerRoundness(result.cornerRoundness)
-                        DarkThemeStyle.entries.firstOrNull { it.name == result.darkThemeStyle }
-                            ?.let { viewModel.changeDarkThemeStyle(it) }
-                        viewModel.changeGlassmorphicBar(result.glassmorphicBar)
-                        val subUrl = result.subscriptionUrl.trim()
-                        if (subUrl.isNotBlank() && !result.subscriptionImported) {
-                            viewModel.addConfigFromUrl(subUrl)
-                        }
+                        if (result.language != state.language) viewModel.changeLanguage(result.language)
+                        if (result.appMode != appMode) viewModel.setAppMode(result.appMode)
+                        if (result.routingProfile != state.routingProfile.name)
+                            viewModel.changeRoutingProfile(RoutingProfile.valueOf(result.routingProfile))
+                        if (result.appRoutingMode != state.appRoutingMode.name)
+                            viewModel.changeAppRoutingMode(AppRoutingMode.valueOf(result.appRoutingMode))
+                        val packages = result.perAppPackages.sorted().joinToString("\n")
+                        if (packages != state.appRoutingPackages) viewModel.changeAppRoutingPackages(packages)
+                        if (result.customDnsServer != state.customDnsServer)
+                            viewModel.changeCustomDnsServer(result.customDnsServer)
+                        if (result.dnsServer != state.dnsServer.name)
+                            viewModel.changeDnsServer(DnsServer.valueOf(result.dnsServer))
+                        if (result.cornerRoundness != state.cornerRoundness)
+                            viewModel.changeCornerRoundness(result.cornerRoundness)
+                        if (result.darkThemeStyle != state.darkThemeStyle.name)
+                            viewModel.changeDarkThemeStyle(DarkThemeStyle.valueOf(result.darkThemeStyle))
+                        if (result.glassmorphicBar != state.glassmorphicBar)
+                            viewModel.changeGlassmorphicBar(result.glassmorphicBar)
                         result.presets.forEach { viewModel.addProfile(it) }
+                        viewModel.setOnboardingDone()
+                        selectedTab = "main"
                         showModeDialog = false
                     },
-                    onSkip = {
+                    onSkip = { chosenLanguage ->
+                        viewModel.changeLanguage(chosenLanguage)
                         viewModel.setOnboardingDone()
                         showModeDialog = false
                     }
@@ -252,6 +258,7 @@ fun MainScreen(
                                         else -> SettingsTab(
                                             state = state,
                                             viewModel = viewModel,
+                                            onSetup = { showModeDialog = true },
                                             onShowBottomBar = { showBottomBar = it }
                                         )
                                     }

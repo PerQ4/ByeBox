@@ -7,20 +7,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.perqa.byebox.MainActivity
 import com.perqa.byebox.data.SettingsProfileData
 import com.perqa.byebox.findActivity
 import com.perqa.byebox.ui.main.dashboard.DashboardScreen
 import com.perqa.byebox.ui.main.dashboard.QuickSwitchEditScreen
 import com.perqa.byebox.ui.main.dashboard.QuickSwitchManagerScreen
-import androidx.compose.runtime.LaunchedEffect
 
 @Composable
 fun DashboardTab(
@@ -124,7 +124,6 @@ fun DashboardTab(
                 profiles = state.profiles,
                 activeProfileId = state.activeProfileId,
                 configs = state.configs,
-                viewModel = viewModel,
                 onBack = { activeScreen = "dashboard" },
                 onSelect = { viewModel.changeActiveProfileId(it) },
                 onAdd = { newProfile -> viewModel.addProfile(newProfile) },
@@ -150,6 +149,7 @@ fun DashboardTab(
                     profile = editingProfile!!,
                     configs = state.configs,
                     apps = state.installedApps,
+                    onRequestApps = viewModel::ensureInstalledApps,
                     state = state,
                     onBack = {
                         editingProfile = null

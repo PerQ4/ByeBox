@@ -2,6 +2,7 @@ package com.perqa.byebox.data
 
 import android.content.Context
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.enums.RoutingType
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import kotlinx.serialization.Serializable
@@ -210,17 +211,18 @@ object ProfilePresetManager {
         prefs.edit().putString("pref_base_profile_data", profile.toJson().toString()).apply()
     }
 
-    fun switchActiveProfile(context: Context, id: String) {
+    fun switchActiveProfile(context: Context, id: String): Boolean {
         val prefs = context.getSharedPreferences("byebox_settings", Context.MODE_PRIVATE)
         val previousId = prefs.getString("pref_active_profile_id", "base") ?: "base"
+        if (previousId == id) return false
+        val profile = loadProfiles(context).find { it.id == id } ?: return false
         val currentServer = MmkvManager.getSelectServer()
         if (!currentServer.isNullOrBlank()) {
             prefs.edit().putString("last_selected_server_profile_$previousId", currentServer).apply()
         }
+        if (!applyProfile(context, profile)) return false
         prefs.edit().putString("pref_active_profile_id", id).apply()
-        val list = loadProfiles(context)
-        val profile = list.find { it.id == id } ?: return
-        applyProfile(context, profile)
+        return true
     }
 
     fun getActiveProfileId(context: Context): String {
@@ -235,7 +237,7 @@ object ProfilePresetManager {
         prefs.edit().putString("pref_active_profile_id", id).apply()
     }
 
-    fun applyProfile(context: Context, profile: SettingsProfileData) {
+    fun applyProfile(context: Context, profile: SettingsProfileData, assignServer: Boolean = true): Boolean {
         try {
             val prefs = context.getSharedPreferences("byebox_settings", Context.MODE_PRIVATE)
             applyRoutingSettings(context, prefs, profile)
@@ -247,9 +249,11 @@ object ProfilePresetManager {
             applyMuxSettings(prefs, profile)
             applySniffingSettings(prefs, profile)
             applyCustomRulesSettings(prefs, profile)
-            applyServerAssignment(prefs, profile)
+            if (assignServer) applyServerAssignment(prefs, profile)
+            return true
         } catch (e: Exception) {
             com.v2ray.ang.util.LogUtil.e(AppConfig.TAG, "Failed to apply profile preset: ${e.message}", e)
+            return false
         }
     }
 
@@ -267,16 +271,12 @@ object ProfilePresetManager {
         } else {
             profile.routingProfile
         }
-        val index = when (effective) {
-            "BYPASS_LAN_CN_RU" -> 4
-            "PROXY_ALL" -> 2
-            else -> 0
-        }
+        val type = RoutingType.forProfile(effective)
         prefs.edit()
             .putString("routing_profile", effective)
             .putString(APPLIED_ROUTING_PROFILE, effective)
             .apply()
-        SettingsManager.resetRoutingRulesetsFromPresets(context, index)
+        SettingsManager.resetRoutingRulesetsFromPresets(context, type.ordinal)
     }
 
     private fun applyDnsSettings(context: Context, prefs: android.content.SharedPreferences, profile: SettingsProfileData) {
@@ -338,9 +338,7 @@ object ProfilePresetManager {
             profile.tunStack
         }
         prefs.edit().putString("tun_stack", effective).apply()
-        // Стек ядра читается при сборке конфига, поэтому храним его в MMKV
-        // под собственным ключом. Раньше здесь ошибочно писался PREF_USE_HEV_TUNNEL —
-        // это переключатель внешнего туннеля HevSocks5Tunnel, а не выбор стека.
+        // Preserve the legacy preference when round-tripping old profiles.
         MmkvManager.encodeSettings(
             AppConfig.PREF_TUN_STACK,
             TunStackMapping.toXrayValue(effective)
@@ -407,16 +405,13 @@ object ProfilePresetManager {
                 }
             }
             "FASTEST" -> {
-                val fastestId = MmkvManager.decodeAllServerList()
+                val now = System.currentTimeMillis()
+                MmkvManager.decodeAllServerList()
                     .mapNotNull { guid ->
-                        val pingMs = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis?.toInt()
-                        guid to (pingMs?.takeIf { it > 0 } ?: Int.MAX_VALUE)
+                        MmkvManager.decodeServerAffiliationInfo(guid)?.recentOutboundDelay(now)?.let { guid to it }
                     }
                     .minByOrNull { it.second }
-                    ?.first
-                if (fastestId != null) {
-                    MmkvManager.setSelectServer(fastestId)
-                }
+                    ?.let { MmkvManager.setSelectServer(it.first) }
             }
             else -> {
                 if (profile.assignedConfigId != null) {

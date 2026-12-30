@@ -100,6 +100,13 @@ enum class DarkThemeStyle {
   PURE_BLACK
 }
 
+internal fun systemColorScheme(context: android.content.Context, dark: Boolean) =
+  if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+    if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+  } else {
+    if (dark) MidnightAuroraDarkColorScheme else DefaultLightColorScheme
+  }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ByeBoxTheme(
@@ -109,10 +116,8 @@ fun ByeBoxTheme(
   content: @Composable () -> Unit,
 ) {
   val context = LocalContext.current
-  val baseColorScheme = if (appTheme == AppTheme.SYSTEM_DYNAMIC && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-    if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-  } else when (appTheme) {
-    AppTheme.SYSTEM_DYNAMIC -> if (darkTheme) MidnightAuroraDarkColorScheme else DefaultLightColorScheme
+  val baseColorScheme = when (appTheme) {
+    AppTheme.SYSTEM_DYNAMIC -> systemColorScheme(context, darkTheme)
     AppTheme.MIDNIGHT_AURORA -> MidnightAuroraDarkColorScheme
     AppTheme.SOLAR_FLARE -> SolarFlareDarkColorScheme
     AppTheme.FOREST_CYBER -> ForestCyberDarkColorScheme

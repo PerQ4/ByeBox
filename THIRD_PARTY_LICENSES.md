@@ -31,6 +31,8 @@ is available at the links above (and in this repository).
 | Component | License | Upstream | How it is used |
 |-----------|---------|----------|----------------|
 | **Xray-core** | MPL-2.0 | https://github.com/XTLS/Xray-core | Core proxy engine, bundled as `app/libs/libv2ray.aar` (built with gomobile). |
+| **AndroidLibXrayLite** | LGPL-3.0 | https://github.com/2dust/AndroidLibXrayLite/tree/v26.12.22 | Android bindings, Xray and standard GeoIP/GeoSite data from the unmodified upstream AAR. |
+| **Russia V2Ray rules** | GPL-3.0 | https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/tag/202612291129 | Supplemental IP and domain lists. See `tools/update_network_data.py` for the selection and checksums. |
 | **hev-socks5-tunnel** | MIT | https://github.com/heiher/hev-socks5-tunnel | `libhev-socks5-tunnel.so` — the *HevTun* (tun2socks) mode. |
 | **gomobile / golang.org/x/mobile** | BSD-3-Clause | https://github.com/golang/mobile | Tooling used to generate the Xray AAR wrapper (see `gomobile-patch/`). |
 | **MMKV** | BSD-3-Clause | https://github.com/Tencent/MMKV | Fast key-value storage (`mmkv-static`). |

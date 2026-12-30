@@ -6,53 +6,57 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VpnLock
-import androidx.compose.material.icons.filled.Route
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.DashboardCustomize
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Lan
+import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AltRoute
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.CropSquare
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.DoNotDisturbOn
-import androidx.compose.material.icons.filled.Forward
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueryBuilder
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
@@ -60,41 +64,44 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.VpnLock
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.perqa.byebox.BuildConfig
 import com.perqa.byebox.core.UpdateChannel
 import com.perqa.byebox.core.UpdateDownloadState
@@ -103,7 +110,6 @@ import com.perqa.byebox.theme.AuroraPrimaryDark
 import com.perqa.byebox.theme.DarkThemeStyle
 import com.perqa.byebox.theme.ForestPrimaryDark
 import com.perqa.byebox.theme.SolarPrimaryDark
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 
 enum class SettingsSubMenu {
@@ -139,7 +145,7 @@ internal fun SettingsCategories(state: MainUiState, onSelect: (SettingsSubMenu) 
                 cornerRoundness = state.cornerRoundness,
                 onClick = { onSelect(menu) }
             ) {
-                SettingsRowIcon(icon, containerColor = MaterialTheme.colorScheme.primary,
+                if (showLeadingIcon()) SettingsRowIcon(icon, containerColor = MaterialTheme.colorScheme.primary,
                     containerAlpha = 0.12f, contentColor = MaterialTheme.colorScheme.primary,
                     cornerRoundness = state.cornerRoundness)
                 SettingsRowText(Loc.get(labels.first, state.language), Loc.get(labels.second, state.language),
@@ -155,6 +161,7 @@ internal fun SettingsCategories(state: MainUiState, onSelect: (SettingsSubMenu) 
 fun SettingsTab(
     state: MainUiState,
     viewModel: MainScreenViewModel,
+    onSetup: () -> Unit,
     onShowBottomBar: (Boolean) -> Unit
 ) {
     var showAppPicker by remember { mutableStateOf(false) }
@@ -165,7 +172,7 @@ fun SettingsTab(
             .filter { it.isNotBlank() }
             .toSet()
     }
-    val scrollState = rememberScrollState()
+    val categoryScroll = rememberScrollState()
     val tactileFeedback = rememberTactileFeedback()
     val scope = rememberCoroutineScope()
     val appCtx = LocalContext.current
@@ -173,7 +180,7 @@ fun SettingsTab(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importSettings(it) } }
 
-    var selectedSubMenu by remember { mutableStateOf<SettingsSubMenu?>(null) }
+    var selectedSubMenu by rememberSaveable { mutableStateOf<SettingsSubMenu?>(null) }
     var showTabOrderSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedSubMenu) {
@@ -185,6 +192,7 @@ fun SettingsTab(
     }
 
     if (showAppPicker) {
+        LaunchedEffect(viewModel) { viewModel.ensureInstalledApps() }
         AppPickerSheet(
             apps = state.installedApps,
             selectedPackages = selectedAppPackages,
@@ -202,7 +210,8 @@ fun SettingsTab(
         ModalBottomSheet(
             onDismissRequest = { showTabOrderSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            dragHandle = { PlainDragHandle() },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             Column(
@@ -231,15 +240,14 @@ fun SettingsTab(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp),
+            .fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (selectedSubMenu == null) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(scrollState),
+                    .verticalScroll(categoryScroll),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -251,50 +259,26 @@ fun SettingsTab(
 
                 Spacer(
                     modifier = Modifier
-                        .height(130.dp)
                         .navigationBarsPadding()
+                        .height(100.dp)
                 )
             }
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = { selectedSubMenu = null },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = Loc.get("back", state.language),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = when (selectedSubMenu) {
+            SectionHeader(
+                title = when (selectedSubMenu) {
                         SettingsSubMenu.CONNECTION -> Loc.get("submenu_connection", state.language)
                         SettingsSubMenu.ROUTING -> Loc.get("submenu_rules", state.language)
                         SettingsSubMenu.APPEARANCE -> Loc.get("submenu_appearance", state.language)
                         SettingsSubMenu.SYSTEM -> Loc.get("submenu_system", state.language)
                         SettingsSubMenu.LOGS -> Loc.get("title_logs", state.language)
-SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
+                        SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                         SettingsSubMenu.TILES -> Loc.get("tiles_title", state.language)
                         else -> ""
                     },
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                )
-            }
-            
+                language = state.language,
+                onBack = { selectedSubMenu = null }
+            )
+
             if (selectedSubMenu == SettingsSubMenu.LOGS) {
                 // Logs has its own LazyColumn - render directly without wrapping scroll
                 LogsTab(state = state, viewModel = viewModel, embedMode = true)
@@ -302,8 +286,8 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(scrollState),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 when (selectedSubMenu) {
                     SettingsSubMenu.TGWS -> {
@@ -320,7 +304,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 title = Loc.get("ipv6_tunnel", state.language),
                                 subtitle = Loc.get("ipv6_tunnel_sub", state.language),
                                 checked = state.ipv6Enabled,
-                                icon = Icons.Default.Build,
+                                icon = Icons.Default.Lan,
                                 top = true,
                                 scaleFactor = state.tapImpactScale,
                                 cornerRoundness = state.cornerRoundness,
@@ -330,7 +314,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 title = Loc.get("prefer_ipv6", state.language),
                                 subtitle = Loc.get("prefer_ipv6_sub", state.language),
                                 checked = state.preferIpv6Enabled,
-                                icon = Icons.Default.Build,
+                                icon = Icons.Default.NetworkCheck,
                                 scaleFactor = state.tapImpactScale,
                                 cornerRoundness = state.cornerRoundness,
                                 onCheckedChange = viewModel::changePreferIpv6Enabled
@@ -409,26 +393,6 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                             }
                         }
 
-                        SettingsGroup(title = Loc.get("tun_stack_title", state.language)) {
-                            TunStack.values().forEachIndexed { index, stack ->
-                                val stackIcon = when (stack) {
-                                    TunStack.GVISOR -> Icons.Default.Shield
-                                    TunStack.SYSTEM -> Icons.Default.Build
-                                }
-                                SettingsChoiceRow(
-                                    title = stack.localizedName(state.language),
-                                    subtitle = stack.localizedDescription(state.language),
-                                    selected = state.tunStack == stack,
-                                    icon = stackIcon,
-                                    top = index == 0,
-                                    bottom = index == TunStack.values().lastIndex,
-                                    scaleFactor = state.tapImpactScale,
-                                    cornerRoundness = state.cornerRoundness,
-                                    onClick = { viewModel.changeTunStack(stack) }
-                                )
-                            }
-                        }
-
                         SettingsGroup(title = Loc.get("local_proxy", state.language)) {
                             SettingsSwitchRow(
                                 title = Loc.get("vpn_mode", state.language),
@@ -454,24 +418,17 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 scaleFactor = state.tapImpactScale,
                                 cornerRoundness = state.cornerRoundness
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = Loc.get("socks_port_title", state.language),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
-                                    )
-                                    Text(
-                                        text = Loc.get("socks_port_desc", state.language),
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            color = MaterialTheme.settingsSubtitleColor
-                                        )
-                                    )
-                                }
+                                SettingsRowText(Loc.get("socks_port_title", state.language),
+                                    Loc.get("socks_port_desc", state.language), Modifier.weight(1f))
                                 OutlinedTextField(
                                     value = state.socksPort,
                                     onValueChange = viewModel::changeSocksPort,
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.width(90.dp),
+                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                                    ),
+                                    modifier = Modifier.width(100.dp),
                                     shape = RoundedCornerShape(settingsControlRadius(state.cornerRoundness))
                                 )
                             }
@@ -516,45 +473,27 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 onCheckedChange = viewModel::setPeriodicPingEnabled
                             )
                             if (periodicPing) {
-                                SettingsRowSurface {
-                                    SettingsRowText(
-                                        title = Loc.get("periodic_ping_interval", state.language),
-                                        subtitle = Loc.get("periodic_ping_interval_sub", state.language),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        IconButton(
-                                            onClick = { viewModel.setPeriodicPingIntervalSec(periodicPingInterval - 5) },
-                                            modifier = Modifier.semantics { contentDescription = Loc.get("ping_interval_dec", state.language) }
-                                        ) {
-                                            Text("−", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                        Text(
-                                            text = periodicPingInterval.toString(),
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        IconButton(
-                                            onClick = { viewModel.setPeriodicPingIntervalSec(periodicPingInterval + 5) },
-                                            modifier = Modifier.semantics { contentDescription = Loc.get("ping_interval_inc", state.language) }
-                                        ) {
-                                            Text("+", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
-                                }
+                                SettingsStepperRow(
+                                    title = Loc.get("periodic_ping_interval", state.language),
+                                    subtitle = Loc.get("periodic_ping_interval_sub", state.language),
+                                    value = periodicPingInterval.toString(), icon = Icons.Default.QueryBuilder,
+                                    top = false, bottom = true, scaleFactor = state.tapImpactScale,
+                                    cornerRoundness = state.cornerRoundness,
+                                    decreaseLabel = Loc.get("ping_interval_dec", state.language),
+                                    increaseLabel = Loc.get("ping_interval_inc", state.language),
+                                    canDecrease = periodicPingInterval > 5, canIncrease = periodicPingInterval < 3600,
+                                    onDecrease = { viewModel.setPeriodicPingIntervalSec(periodicPingInterval - 5) },
+                                    onIncrease = { viewModel.setPeriodicPingIntervalSec(periodicPingInterval + 5) }
+                                )
                             }
                         }
-
                     }
 
                     SettingsSubMenu.ROUTING -> {
                         SettingsGroup(title = Loc.get("routing_rules", state.language)) {
                             RoutingProfile.values().forEachIndexed { index, profile ->
                                 val profileIcon = when (profile) {
-                                    RoutingProfile.BYPASS_LAN_CN_RU -> Icons.Default.AltRoute
+                                    RoutingProfile.BYPASS_LAN_CN_RU -> Icons.AutoMirrored.Filled.AltRoute
                                     RoutingProfile.PROXY_ALL -> Icons.Default.Language
                                     RoutingProfile.DIRECT -> Icons.Default.Navigation
                                 }
@@ -662,7 +601,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 title = Loc.get("app_routing_selected", state.language),
                                 subtitle = Loc.get("app_routing_selected_sub", state.language),
                                 selected = state.appRoutingMode == AppRoutingMode.ONLY_SELECTED,
-                                icon = Icons.Default.List,
+                                icon = Icons.AutoMirrored.Filled.List,
                                 top = false,
                                 bottom = false,
                                 scaleFactor = state.tapImpactScale,
@@ -712,9 +651,9 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                         SettingsGroup(title = Loc.get("domain_resolution", state.language)) {
                             domainResolutionOptions.forEachIndexed { index, (value, labels) ->
                                 val strategyIcon = when (value) {
-                                    "AsIs" -> Icons.Default.Forward
+                                    "AsIs" -> Icons.AutoMirrored.Filled.Forward
                                     "IPOnDemand" -> Icons.Default.QueryBuilder
-                                    else -> Icons.Default.CompareArrows
+                                    else -> Icons.AutoMirrored.Filled.CompareArrows
                                 }
                                 SettingsChoiceRow(
                                     title = labels.first,
@@ -774,7 +713,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 title = Loc.get("fragment", state.language),
                                 subtitle = Loc.get("fragment_desc", state.language),
                                 checked = state.fragmentEnabled,
-                                icon = Icons.Default.Build,
+                                icon = Icons.AutoMirrored.Filled.CallSplit,
                                 scaleFactor = state.tapImpactScale,
                                 cornerRoundness = state.cornerRoundness,
                                 onCheckedChange = viewModel::changeFragmentEnabled
@@ -783,7 +722,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 title = Loc.get("mux", state.language),
                                 subtitle = Loc.get("mux_desc", state.language),
                                 checked = state.muxEnabled,
-                                icon = Icons.Default.Settings,
+                                icon = Icons.Default.Hub,
                                 scaleFactor = state.tapImpactScale,
                                 cornerRoundness = state.cornerRoundness,
                                 onCheckedChange = viewModel::changeMuxEnabled
@@ -792,7 +731,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 title = Loc.get("fake_dns", state.language),
                                 subtitle = Loc.get("fake_dns_desc", state.language),
                                 checked = state.fakeDnsEnabled,
-                                icon = Icons.Default.Settings,
+                                icon = Icons.Default.Dns,
                                 bottom = true,
                                 scaleFactor = state.tapImpactScale,
                                 cornerRoundness = state.cornerRoundness,
@@ -920,7 +859,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 title = Loc.get("compact_proxy_list", state.language),
                                 subtitle = Loc.get("compact_proxy_list_sub", state.language),
                                 checked = state.compactLayoutEnabled,
-                                icon = Icons.Default.List,
+                                icon = Icons.AutoMirrored.Filled.List,
                                 top = true,
                                 bottom = false,
                                 scaleFactor = state.tapImpactScale,
@@ -954,7 +893,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                     subtitle = if (index == 0) Loc.get("mode_sub", state.language) else "",
                                     selected = (if (appMode.isEmpty()) "both" else appMode) == value,
                                     icon = when (value) {
-                                        "vpn" -> Icons.Default.CompareArrows
+                                        "vpn" -> Icons.AutoMirrored.Filled.CompareArrows
                                         "tgws" -> Icons.AutoMirrored.Filled.Send
                                         else -> Icons.Default.Category
                                     },
@@ -994,11 +933,17 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                             scaleFactor = state.tapImpactScale,
                             cornerRoundness = state.cornerRoundness,
                             onClick = { showTabOrderSheet = true },
-                            bottom = true
+                            top = true, bottom = true
                         )
                     }
 
                     SettingsSubMenu.SYSTEM -> {
+                        SettingsRowSurface(top = true, bottom = true, onClick = onSetup,
+                            scaleFactor = state.tapImpactScale, cornerRoundness = state.cornerRoundness) {
+                            SettingsRowText(Loc.get("setup_restart", state.language),
+                                Loc.get("setup_question", state.language), Modifier.weight(1f))
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                        }
                         SettingsGroup(title = Loc.get("language", state.language)) {
                             val languages = listOf(
                                 "system" to Loc.get("lang_system", state.language),
@@ -1007,20 +952,9 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                 "zh" to Loc.get("lang_zh", state.language)
                             )
                             languages.forEachIndexed { index, (value, label) ->
-                                val subtitle = when (value) {
-                                    "system" -> {
-                                        val sysLang = java.util.Locale.getDefault().language
-                                        val systemResolved = when {
-                                            sysLang.startsWith("ru") || sysLang.startsWith("be") || sysLang.startsWith("uk") || sysLang.startsWith("kk") || sysLang.startsWith("ky") -> Loc.get("lang_ru", state.language)
-                                            sysLang.startsWith("zh") -> Loc.get("lang_zh", state.language)
-                                            else -> Loc.get("lang_en", state.language)
-                                        }
-                                        "${Loc.get("lang_system", state.language)} ($systemResolved)"
-                                    }
-                                    "ru" -> Loc.get("lang_ru", state.language)
-                                    "en" -> Loc.get("lang_en", state.language)
-                                    else -> Loc.get("lang_zh", state.language)
-                                }
+                                val subtitle = if (value == "system") {
+                                    Loc.get("lang_" + Loc.resolveLanguage("system"), state.language)
+                                } else ""
                                 SettingsChoiceRow(
                                     title = label,
                                     subtitle = subtitle,
@@ -1102,7 +1036,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                             )
                         }
 
-                        SettingsGroup(title = Loc.get("update_check", state.language)) {
+                        SettingsGroup(title = Loc.get("updates_heading", state.language)) {
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1113,52 +1047,26 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                                     modifier = Modifier.padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Default.SystemUpdate,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                text = Loc.get("update_check", state.language),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = versionLabel(state.language),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                    Row(verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        if (showLeadingIcon()) SettingsRowIcon(Icons.Default.SystemUpdate,
+                                            cornerRoundness = state.cornerRoundness)
+                                        SettingsRowText("ByeBox", versionLabel(state.language), Modifier.weight(1f))
                                     }
-
                                     Row(
-                                        verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                text = Loc.get("update_auto_check", state.language),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = Loc.get("update_auto_check_sub", state.language),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Spacer(Modifier.width(12.dp))
-                                        Switch(
-                                            checked = state.autoCheckUpdates,
-                                            onCheckedChange = {
+                                            .clip(RoundedCornerShape(settingsControlRadius(state.cornerRoundness)))
+                                            .toggleable(state.autoCheckUpdates, role = androidx.compose.ui.semantics.Role.Switch) {
                                                 tactileFeedback()
                                                 viewModel.setAutoCheckUpdates(it)
                                             }
-                                        )
+                                            .heightIn(min = 48.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        SettingsRowText(Loc.get("update_auto_check", state.language),
+                                            Loc.get("update_auto_check_sub", state.language), Modifier.weight(1f))
+                                        Switch(checked = state.autoCheckUpdates, onCheckedChange = null)
                                     }
 
                                     SegmentedSelector(
@@ -1349,6 +1257,7 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
                             scaleFactor = state.tapImpactScale,
                             cornerRoundness = state.cornerRoundness,
                             language = state.language,
+                            showVpn = appMode != "tgws",
                             showTgws = appMode.isEmpty() || appMode == "tgws" || appMode == "both"
                         )
                     }
@@ -1357,8 +1266,8 @@ SettingsSubMenu.TGWS -> Loc.get("title_telegram", state.language)
 
                 Spacer(
                     modifier = Modifier
-                        .height(30.dp)
                         .navigationBarsPadding()
+                        .height(24.dp)
                 )
             }
             } // end of if/else LOGS
@@ -1377,19 +1286,21 @@ private fun SettingsThemeGrid(
         Triple(Loc.get("theme_desert", state.language), AppTheme.SOLAR_FLARE, SolarPrimaryDark),
         Triple(Loc.get("theme_sage", state.language), AppTheme.FOREST_CYBER, ForestPrimaryDark)
     )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        themes.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                row.forEach { (label, theme, accent) ->
-                    ThemeButton(
-                        label = label,
-                        theme = theme,
-                        active = state.appTheme == theme,
-                        accentColor = accent,
-                        onClick = { viewModel.changeTheme(theme) },
-                        cornerRoundness = state.cornerRoundness,
-                        modifier = Modifier.weight(1f)
-                    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth < 300.dp * LocalDensity.current.fontScale) 1 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            themes.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { (label, theme, accent) ->
+                        ThemeButton(
+                            label = label,
+                            active = state.appTheme == theme,
+                            accentColor = accent,
+                            onClick = { viewModel.changeTheme(theme) },
+                            cornerRoundness = state.cornerRoundness,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -1399,12 +1310,11 @@ private fun SettingsThemeGrid(
 @Composable
 fun ThemeButton(
     label: String,
-    theme: AppTheme,
     active: Boolean,
     accentColor: Color,
     onClick: () -> Unit,
-    cornerRoundness: String = "expressive",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cornerRoundness: String = "expressive"
 ) {
     val tactileFeedback = rememberTactileFeedback()
     val buttonColor by animateColorAsState(
@@ -1419,10 +1329,10 @@ fun ThemeButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(50))
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(settingsControlRadius(cornerRoundness)))
             .background(buttonColor)
-            .clickable {
+            .selectable(selected = active, role = androidx.compose.ui.semantics.Role.RadioButton) {
                 if (!active) {
                     tactileFeedback()
                 }
@@ -1433,14 +1343,15 @@ fun ThemeButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Canvas(modifier = Modifier.size(12.dp)) {
-                drawCircle(color = accentColor, radius = size.minDimension / 2)
+            Canvas(modifier = Modifier.size(24.dp)) {
+                if (active) drawCircle(color = accentColor, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                drawCircle(color = accentColor, radius = size.minDimension * 0.32f)
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = label,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.labelLarge,
                 color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
             )
         }

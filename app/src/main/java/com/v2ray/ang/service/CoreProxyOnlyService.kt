@@ -11,9 +11,14 @@ import com.v2ray.ang.handler.SettingsManager
 import com.amurcanov.tgwsproxy.NativeProxy
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.MyContextWrapper
+import com.v2ray.ang.handler.NotificationManager
+import kotlinx.coroutines.Job
 import java.lang.ref.SoftReference
 
 class CoreProxyOnlyService : Service(), ServiceControl {
+    private var pendingStart: Job? = null
+    private var stopped = false
+
     /**
      * Initializes the service.
      */
@@ -32,7 +37,16 @@ class CoreProxyOnlyService : Service(), ServiceControl {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         LogUtil.i(AppConfig.TAG, "StartCore-Proxy: Service command received")
-        CoreServiceManager.startCoreLoop(null)
+        if (pendingStart?.isActive == true) return START_STICKY
+        stopped = false
+        NotificationManager.showNotification(null)
+        pendingStart = CoreServiceManager.afterCoreStop {
+            if (CoreServiceManager.startCoreLoop(null)) connectUpstream() else stopService()
+        }
+        return START_STICKY
+    }
+
+    private fun connectUpstream() {
         // Локальный прокси-режим без VPN: TGWS-ядро ходит через SOCKS Xray,
         // поэтому его трафик уходит в VLESS-туннель, а не напрямую оператору.
         try {
@@ -45,14 +59,20 @@ class CoreProxyOnlyService : Service(), ServiceControl {
         } catch (e: Throwable) {
             LogUtil.e(AppConfig.TAG, "StartCore-Proxy: setUpstreamSocks failed", e)
         }
-        return START_STICKY
     }
 
     /**
      * Destroys the service.
      */
     override fun onDestroy() {
+        stopCore()
         super.onDestroy()
+    }
+
+    private fun stopCore() {
+        if (stopped) return
+        stopped = true
+        pendingStart?.cancel()
         try {
             NativeProxy.setUpstreamSocks("", 0, "", "")
         } catch (_: Throwable) {
@@ -79,6 +99,7 @@ class CoreProxyOnlyService : Service(), ServiceControl {
      * Stops the service.
      */
     override fun stopService() {
+        stopCore()
         stopSelf()
     }
 

@@ -1,16 +1,6 @@
 package com.perqa.byebox.data
 
-/**
- * Маппинг выбора «TUN Стек» на параметры конфига ядра Xray.
- *
- * Ядро не знает поля `stack`: выбор делается полем `noKernelTun` у TUN-инбаунда
- * (`json:"noKernelTun"` в Xray-core). Логика обратная:
- *  - `gvisor` — трафик обрабатывает gVisor в userspace → `noKernelTun = true`;
- *  - `system` — обработку берёт ядро Android → `noKernelTun = false`.
- *
- * Вынесено отдельно, чтобы обе точки записи (UI и пресеты профилей)
- * и место сборки конфига считали одинаково, а логика покрывалась тестами.
- */
+/** Compatibility with legacy settings exports. Xray 26.12 has no noKernelTun option. */
 object TunStackMapping {
 
     const val GVISOR = "gvisor"

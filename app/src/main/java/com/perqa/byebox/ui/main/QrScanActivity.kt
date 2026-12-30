@@ -23,9 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -34,8 +32,8 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
-import com.perqa.byebox.theme.ByeBoxTheme
 import com.perqa.byebox.theme.AppTheme
+import com.perqa.byebox.theme.ByeBoxTheme
 import com.perqa.byebox.theme.DarkThemeStyle
 import java.util.concurrent.Executors
 
@@ -77,6 +75,12 @@ class QrScanActivity : ComponentActivity() {
 
         LaunchedEffect(Unit) {
             if (!hasCameraPermission) permLauncher.launch(Manifest.permission.CAMERA)
+        }
+
+        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+            hasCameraPermission = ContextCompat.checkSelfPermission(this@QrScanActivity,
+                Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            onPauseOrDispose { }
         }
 
         var found by remember { mutableStateOf(false) }
@@ -156,47 +160,37 @@ class QrScanActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize()
                 )
 
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(260.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .border(2.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
-                    )
-                }
-
-                Text(
-                    text = Loc.get("qr_scan_hint", language),
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 60.dp)
-                )
-            } else {
-                Text(
-                    text = Loc.get("qr_camera_denied", language),
-                    color = Color.White,
-                    modifier = Modifier.align(Alignment.Center)
-                )
             }
-
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(16.dp)
-                    .statusBarsPadding()
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = Loc.get("back_cd", language),
-                    tint = Color.White
-                )
+            ScannerOverlay(language, hasCameraPermission, onBack) {
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null)))
             }
+        }
+    }
+}
+
+@Composable
+internal fun ScannerOverlay(language: String, granted: Boolean, onBack: () -> Unit, openSettings: () -> Unit) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
+        if (granted) {
+            Box(Modifier.align(Alignment.Center).sizeIn(maxWidth = 300.dp, maxHeight = 300.dp)
+                .aspectRatio(1f)
+                .border(3.dp, Color.White, RoundedCornerShape(32.dp)))
+            Text(Loc.get("qr_scan_hint", language), color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
+                    .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 20.dp, vertical = 12.dp))
+        } else {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(Loc.get("qr_camera_denied", language), color = Color.White)
+                FilledTonalButton(onClick = openSettings) { Text(Loc.get("title_settings", language)) }
+            }
+        }
+        IconButton(onClick = onBack, modifier = Modifier.background(Color.Black.copy(alpha = 0.7f),
+            androidx.compose.foundation.shape.CircleShape)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, Loc.get("back_cd", language), tint = Color.White)
         }
     }
 }

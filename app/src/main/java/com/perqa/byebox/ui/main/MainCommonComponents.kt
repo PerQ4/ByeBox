@@ -3,12 +3,11 @@ package com.perqa.byebox.ui.main
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,21 +17,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -45,25 +45,22 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,12 +71,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.perqa.byebox.core.HapticFeedbackUtil
 import com.perqa.byebox.core.HapticType
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlainDragHandle(modifier: Modifier = Modifier) {
@@ -267,84 +268,17 @@ fun AppPickerSheet(
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black)
             )
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = String.format(Loc.get("app_picker_count", language), localSelected.size),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        )
-                        Text(
-                            text = String.format(Loc.get("app_picker_found", language), filteredApps.size),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = Loc.get("app_picker_hide_system", language),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        Switch(
-                            checked = hideSystem,
-                            onCheckedChange = { hideSystem = it }
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(Loc.get("app_picker_search", language)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Clear,
-                                contentDescription = Loc.get("app_picker_clear", language),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
+            SettingsSwitchRow(
+                title = Loc.get("app_picker_hide_system", language),
+                subtitle = listOf(
+                    String.format(Loc.get("app_picker_count", language), localSelected.size),
+                    String.format(Loc.get("app_picker_found", language), filteredApps.size)
+                ).joinToString("  ·  "),
+                checked = hideSystem,
+                onCheckedChange = { hideSystem = it },
+                top = true, bottom = true
             )
+            SearchInput(query, { query = it }, Loc.get("app_picker_search", language), language)
 
             LazyColumn(
                 modifier = Modifier
@@ -388,7 +322,7 @@ fun AppPickerSheet(
                             .fillMaxWidth()
                             .clip(itemShape)
                             .background(itemBgColor)
-                            .clickable {
+                            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Checkbox) {
                                 tactileFeedback()
                                 localSelected = if (checked) {
                                     localSelected - app.packageName
@@ -459,17 +393,7 @@ fun AppPickerSheet(
                                 )
                             )
                         }
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = {
-                                tactileFeedback()
-                                localSelected = if (checked) {
-                                    localSelected - app.packageName
-                                } else {
-                                    localSelected + app.packageName
-                                }
-                            }
-                        )
+                        Checkbox(checked = checked, onCheckedChange = null)
                     }
                 }
             }
@@ -497,6 +421,10 @@ fun AppPickerSheet(
 }
 
 @Composable
+internal fun showLeadingIcon(): Boolean =
+    LocalWindowInfo.current.containerDpSize.width >= 360.dp && LocalDensity.current.fontScale <= 1.2f
+
+@Composable
 fun SettingsChoiceRow(
     title: String,
     subtitle: String,
@@ -508,8 +436,8 @@ fun SettingsChoiceRow(
     cornerRoundness: String = "expressive",
     onClick: () -> Unit
 ) {
-    SettingsRowSurface(top = top, bottom = bottom, selected = selected, scaleFactor = scaleFactor, cornerRoundness = cornerRoundness, onClick = onClick) {
-        if (icon != null) {
+    SettingsRowSurface(top = top, bottom = bottom, selected = selected, radio = true, scaleFactor = scaleFactor, cornerRoundness = cornerRoundness, onClick = onClick) {
+        if (icon != null && showLeadingIcon()) {
             SettingsRowIcon(
                 icon = icon,
                 containerAlpha = if (selected) 0.42f else 0.18f,
@@ -551,7 +479,7 @@ fun SettingsSwitchRow(
             onCheckedChange(!checked)
         }
     ) {
-        SettingsRowIcon(
+        if (showLeadingIcon()) SettingsRowIcon(
             icon = icon,
             containerAlpha = if (checked && enabled) 0.42f else 0.18f,
             contentColor = if (checked && enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -577,7 +505,7 @@ fun SettingsActionRow(
     bottom: Boolean = false
 ) {
     SettingsRowSurface(onClick = onClick, enabled = enabled, top = top, bottom = bottom, selected = selected, scaleFactor = scaleFactor, cornerRoundness = cornerRoundness) {
-        if (icon != null) {
+        if (icon != null && showLeadingIcon()) {
             SettingsRowIcon(
                 icon = icon,
                 containerAlpha = if (selected) 0.42f else 0.18f,
@@ -585,14 +513,10 @@ fun SettingsActionRow(
                 cornerRoundness = cornerRoundness
             )
         }
-        SettingsRowText(title = title, subtitle = subtitle, modifier = Modifier.weight(1f), enabled = enabled)
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            shape = RoundedCornerShape(settingsControlRadius(cornerRoundness)),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-        ) {
-            Text(button, maxLines = 1)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SettingsRowText(title, subtitle, enabled = enabled)
+            Text(button, style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -607,6 +531,7 @@ fun SettingsRowSurface(
     cornerRoundness: String = "expressive",
     onClick: (() -> Unit)? = null,
     toggleState: Boolean? = null,
+    radio: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -661,7 +586,16 @@ fun SettingsRowSurface(
             .clip(shape)
             .background(color.copy(alpha = if (enabled) 1f else 0.52f))
             .then(
-                if (toggleState != null && onClick != null) {
+                if (radio && onClick != null) {
+                    Modifier.selectable(
+                        selected = selected,
+                        interactionSource = interactionSource,
+                        indication = androidx.compose.foundation.LocalIndication.current,
+                        enabled = enabled,
+                        role = androidx.compose.ui.semantics.Role.RadioButton,
+                        onClick = onClick
+                    )
+                } else if (toggleState != null && onClick != null) {
                     Modifier.toggleable(
                         value = toggleState,
                         interactionSource = interactionSource,
@@ -719,7 +653,7 @@ fun SettingsGroup(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = title,
-            modifier = Modifier.padding(start = 8.dp),
+            modifier = Modifier.padding(start = 12.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium.copy(
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
@@ -754,89 +688,3 @@ fun SettingsHealthRow(
         }
     }
 }
-
-@Composable
-fun ExpressiveTile(
-    title: String,
-    subtitle: String? = null,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    containerColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceContainer,
-    contentColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
-    cornerRoundness: String = "expressive",
-    scaleFactor: Float = 0.90f,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val tactileFeedback = rememberTactileFeedback()
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val isExpressive = cornerRoundness == "expressive"
-    val baseRadius = settingsCardRadius(cornerRoundness)
-    val targetRadius = if (isPressed) baseRadius + 6.dp else baseRadius
-    val cornerRadius by animateDpAsState(targetValue = targetRadius, label = "expressiveTileCorner")
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) scaleFactor else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "expressiveTileScale"
-    )
-    val shape = RoundedCornerShape(cornerRadius)
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.foundation.LocalIndication.current
-            ) {
-                tactileFeedback()
-                onClick()
-            },
-        shape = shape,
-        color = containerColor,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (icon != null) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(settingsControlRadius(cornerRoundness)))
-                        .background(contentColor.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(24.dp))
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = contentColor
-                    )
-                )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = contentColor.copy(alpha = 0.7f)
-                        )
-                    )
-                }
-            }
-        }
-    }
-}
-

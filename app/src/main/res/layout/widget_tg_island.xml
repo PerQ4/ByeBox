@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:orientation="horizontal"
+    android:gravity="center"
+    android:background="@drawable/widget_pill">
+    <ImageView
+        android:id="@+id/widget_power"
+        android:layout_width="25dp"
+        android:layout_height="25dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/widget_plane"/>
+    <TextView
+        android:id="@+id/widget_label"
+        style="@style/WidgetCaption"
+        android:layout_width="wrap_content"
+        android:layout_marginStart="8dp"
+        android:textColor="@color/widget_on_surface"
+        android:textSize="17sp"
+        android:text="@string/widget_tg_name"/>
+</LinearLayout>

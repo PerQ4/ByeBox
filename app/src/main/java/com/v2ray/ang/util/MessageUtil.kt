@@ -33,6 +33,12 @@ object MessageUtil {
      */
     fun sendMsg2UI(ctx: Context, what: Int, content: Serializable) {
         sendMsg(ctx, AppConfig.BROADCAST_ACTION_ACTIVITY, what, content)
+        // The dashboard may be closed. Wake the main process only on lifecycle changes.
+        when (what) {
+            AppConfig.MSG_STATE_START_SUCCESS, AppConfig.MSG_STATE_STOP_SUCCESS,
+            AppConfig.MSG_STATE_START_FAILURE, AppConfig.MSG_STATE_RESTART ->
+                com.perqa.byebox.controls.ControlUpdateReceiver.notify(ctx, what)
+        }
     }
 
     /**

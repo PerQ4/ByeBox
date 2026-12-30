@@ -8,9 +8,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Reorder
@@ -31,12 +32,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 
 @Composable
 fun <T> ReorderableList(
@@ -55,15 +56,14 @@ fun <T> ReorderableList(
 
     val currentItems by rememberUpdatedState(items)
     val currentDraggedIndex by rememberUpdatedState(draggedIndex)
-    val density = LocalDensity.current
-    val itemHeightPx = with(density) { 86.dp.toPx() }
+    val listState = rememberLazyListState()
 
     LazyColumn(
+        state = listState,
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        items(items, key = { key(it) }) { item ->
-            val index = items.indexOfFirst { key(it) == key(item) }
+        itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
             val isDragged = draggedIndex == index
             val currentIndex by rememberUpdatedState(index)
 
@@ -83,7 +83,7 @@ fun <T> ReorderableList(
                         }
                     }
                     .shadow(
-                        elevation = if (isDragged) 16.dp else 2.dp,
+                        elevation = if (isDragged) 6.dp else 0.dp,
                         shape = RoundedCornerShape(settingsCardRadius(cornerRoundness))
                     ),
                 shape = RoundedCornerShape(settingsCardRadius(cornerRoundness)),
@@ -134,6 +134,12 @@ fun <T> ReorderableList(
                                         val currIndex = currentDraggedIndex
                                         if (currIndex != null) {
                                             val list = currentItems
+                                            if (currIndex !in list.indices) return@detectDragGestures
+                                            val layout = listState.layoutInfo
+                                            val neighbor = if (dragOffsetY > 0) currIndex + 1 else currIndex - 1
+                                            val height = layout.visibleItemsInfo.firstOrNull { it.index == neighbor }?.size
+                                                ?: return@detectDragGestures
+                                            val itemHeightPx = (height + layout.mainAxisItemSpacing).toFloat()
                                             if (dragOffsetY > itemHeightPx / 2 && currIndex < list.lastIndex) {
                                                 val next = currIndex + 1
                                                 val mutable = list.toMutableList()

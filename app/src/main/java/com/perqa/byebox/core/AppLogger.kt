@@ -13,7 +13,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -23,10 +23,9 @@ object AppLogger {
     private const val TAG = "AppLogger"
     private const val FLUSH_INTERVAL_SECONDS = 1L
     private const val FLUSH_THRESHOLD = 50
-    private const val MAX_BUFFER_SIZE = 600
     private const val MAX_VISIBLE_LINES = 500
 
-    private val logBuffer = CopyOnWriteArrayList<String>()
+    private val logBuffer = ArrayDeque<String>()
     private val _logs = MutableStateFlow<List<String>>(emptyList())
     val logs: StateFlow<List<String>> = _logs.asStateFlow()
 
@@ -41,14 +40,8 @@ object AppLogger {
     private val pendingWriteCount = AtomicInteger(0)
     private val fileLock = Any()
 
-    init {
-        logExecutor.scheduleWithFixedDelay(
-            { flushPendingWrites() },
-            FLUSH_INTERVAL_SECONDS,
-            FLUSH_INTERVAL_SECONDS,
-            TimeUnit.SECONDS
-        )
-    }
+    private val flushQueued = AtomicBoolean()
+    private val publishQueued = AtomicBoolean()
 
     fun init(context: Context) {
         if (initialized) return
@@ -91,7 +84,7 @@ object AppLogger {
     }
 
     fun clearLogs() {
-        logBuffer.clear()
+        synchronized(logBuffer) { logBuffer.clear() }
         flushPendingWrites()
         runCatching {
             appContext?.let { ctx ->
@@ -133,23 +126,28 @@ object AppLogger {
     }
 
     private fun log(formattedMessage: String) {
-        val timestamp = try { timeFormat.format(Date()) } catch (e: Exception) { "??:??:??.???" }
+        val timestamp = try { synchronized(timeFormat) { timeFormat.format(Date()) } } catch (e: Exception) { "??:??:??.???" }
         val logLine = "[$timestamp] $formattedMessage"
 
-        logBuffer.add(logLine)
-        if (logBuffer.size > MAX_BUFFER_SIZE) {
-            val snapshot = logBuffer.toList()
-            if (snapshot.size > MAX_VISIBLE_LINES) {
-                logBuffer.removeAll(snapshot.take(snapshot.size - MAX_VISIBLE_LINES).toSet())
-            }
+        synchronized(logBuffer) {
+            logBuffer.addLast(logLine)
+            if (logBuffer.size > MAX_VISIBLE_LINES) logBuffer.removeFirst()
         }
-
-        mainHandler.post {
-            _logs.value = logBuffer.toList().takeLast(MAX_VISIBLE_LINES)
+        if (publishQueued.compareAndSet(false, true)) {
+            mainHandler.postDelayed({
+                publishQueued.set(false)
+                _logs.value = synchronized(logBuffer) { logBuffer.toList() }
+            }, 150L)
         }
 
         pendingWrites.add(logLine + "\n")
-        if (pendingWriteCount.incrementAndGet() >= FLUSH_THRESHOLD) {
+        if (flushQueued.compareAndSet(false, true)) {
+            logExecutor.schedule({
+                flushQueued.set(false)
+                flushPendingWrites()
+            }, FLUSH_INTERVAL_SECONDS, TimeUnit.SECONDS)
+        }
+        if (pendingWriteCount.incrementAndGet() == FLUSH_THRESHOLD) {
             logExecutor.execute { flushPendingWrites() }
         }
     }

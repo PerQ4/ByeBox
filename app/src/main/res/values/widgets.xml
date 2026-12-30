@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_panel">Control centre</string>
+    <string name="widget_vpn">VPN switch</string>
+    <string name="widget_tg">Telegram proxy</string>
+    <string name="widget_panel_desc">VPN timer, Telegram proxy and profile switcher</string>
+    <string name="widget_vpn_desc">Toggle the tunnel and see session time</string>
+    <string name="widget_tg_desc">Start or stop TGWS and see its status</string>
+    <string name="widget_off">Disconnected</string>
+    <string name="widget_short_off">Off</string>
+    <string name="widget_waiting">Listening</string>
+    <string name="widget_proxy">Proxy</string>
+    <string name="widget_start">Start %1$s</string>
+    <string name="widget_stop">Stop %1$s</string>
+    <string name="widget_cycle">Next profile. Current profile %1$s</string>
+    <string name="widget_open">Open ByeBox</string>
+    <string name="widget_choose">Select server</string>
+    <string name="widget_add">Add %1$s</string>
+    <string name="widget_manual">Touch and hold an empty spot on your home screen, then choose Widgets and ByeBox.</string>
+    <string name="widget_ready">Active</string>
+    <string name="widget_fallback">Open ByeBox to check your connection settings.</string>
+    <string name="widget_base">Default</string>
+    <string name="qs_vpn">ByeBox VPN</string>
+    <string name="qs_telegram">Telegram</string>
+    <string name="widget_connecting">Starting…</string>
+    <string name="widget_stopping">Stopping…</string>
+    <string name="widget_connected">Online</string>
+    <string name="widget_current">Current</string>
+    <string name="widget_pick">Choose a profile</string>
+    <string name="widget_one_profile">Add another profile in ByeBox</string>
+    <string name="widget_card">Tiles</string>
+    <string name="widget_mini">Mini</string>
+    <string name="widget_island">Islands</string>
+    <string name="widget_vpn_card">VPN tile</string>
+    <string name="widget_tg_card">Telegram tile</string>
+    <string name="widget_vpn_island">VPN island</string>
+    <string name="widget_tg_island">Telegram island</string>
+    <string name="widget_profile">Profile island</string>
+    <string name="widget_profile_desc">Tap to switch between two profiles or choose from a list</string>
+    <string name="widget_vpn_active">VPN active</string>
+    <string name="widget_preview_profile">Work</string>
+    <string name="widget_preview_server">Amsterdam</string>
+    <string name="widget_tg_name">Telegram</string>
+    <string name="widget_vpn_name" translatable="false">VPN</string>
+</resources>

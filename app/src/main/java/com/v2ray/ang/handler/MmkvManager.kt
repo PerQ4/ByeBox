@@ -373,6 +373,14 @@ object MmkvManager {
         serverAffStorage.encode(guid, JsonUtil.toJson(aff))
     }
 
+    fun recordOutboundProbe(guid: String, delay: Long?) {
+        val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
+        aff.outboundDelayMillis = delay ?: 0L
+        aff.outboundCheckedAt = System.currentTimeMillis()
+        aff.testDelayMillis = aff.outboundDelayMillis
+        serverAffStorage.encode(guid, JsonUtil.toJson(aff))
+    }
+
     /**
      * Clears all test delay results.
      *
@@ -382,6 +390,8 @@ object MmkvManager {
         keys?.forEach { key ->
             decodeServerAffiliationInfo(key)?.let { aff ->
                 aff.testDelayMillis = 0
+                aff.outboundDelayMillis = 0
+                aff.outboundCheckedAt = 0
                 serverAffStorage.encode(key, JsonUtil.toJson(aff))
             }
         }

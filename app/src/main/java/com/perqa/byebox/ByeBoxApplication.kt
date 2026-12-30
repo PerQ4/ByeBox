@@ -1,6 +1,10 @@
 package com.perqa.byebox
 
 import android.app.Application
+import android.app.ActivityManager
+import android.os.Build
+import android.os.Process
+import com.perqa.byebox.controls.QuickControls
 import android.content.Context
 import androidx.work.Configuration
 import com.perqa.byebox.data.PreferenceKeys
@@ -26,6 +30,16 @@ class ByeBoxApplication : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 
+    private var widgetUiMode: Int? = null
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (widgetUiMode != null && widgetUiMode != newConfig.uiMode) {
+            widgetUiMode = newConfig.uiMode
+            QuickControls.refresh(this, force = true)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -34,14 +48,8 @@ class ByeBoxApplication : Application(), Configuration.Provider {
         NotificationChannelType.init(this)
         MMKV.initialize(this)
         SettingsManager.initApp(this)
-        SettingsManager.initAssets(this, assets)
 
-        // ByeBox всегда использует нативный TUN-инбаунд ядра Xray, поэтому
-        // внешний туннель HevSocks5Tunnel принудительно выключен.
-        // Это НЕ выбор сетевого стека: gVisor/system задаётся отдельно,
-        // ключом PREF_TUN_STACK, и выбирается пользователем в настройках.
-        // Пишем через MmkvManager, а не напрямую в MMKV: хранилище SETTING
-        // зашифровано, и прямое открытие без ключа сломало бы чтение.
+        // AndroidLibXrayLite receives the VPN descriptor directly.
         MmkvManager.encodeSettings(AppConfig.PREF_USE_HEV_TUNNEL, false)
 
         migrateTunStackOnce()
@@ -49,16 +57,17 @@ class ByeBoxApplication : Application(), Configuration.Provider {
         // Применяем выбранный язык к строковым ресурсам TGWS-сервиса
         // (уведомление и плитка быстрых настроек).
         com.perqa.byebox.core.TgwsLang.sync(this)
+        val process = if (Build.VERSION.SDK_INT >= 28) getProcessName() else {
+            getSystemService(ActivityManager::class.java)?.runningAppProcesses
+                ?.find { it.pid == Process.myPid() }?.processName
+        }
+        if (process == packageName || process == null) {
+            widgetUiMode = resources.configuration.uiMode
+            QuickControls.initialize(this)
+        }
     }
 
-    /**
-     * Перенос выбора стека TUN в MMKV для установок, обновляемых с 1.5.3 и старше.
-     * До 1.5.4 настройка писалась в SharedPreferences ("base_tun_stack") и в
-     * PREF_USE_HEV_TUNNEL, из-за чего выбор не доходил до конфига ядра вовсе.
-     *
-     * Значение по умолчанию — "system": именно так фактически работало ядро
-     * до этого релиза (поле noKernelTun не выставлялось вовсе).
-     */
+    // Retain legacy stack choices for backup compatibility with older builds.
     private fun migrateTunStackOnce() {
         val key = AppConfig.PREF_TUN_STACK
         if (MmkvManager.decodeSettingsString(key).isNullOrBlank()) {

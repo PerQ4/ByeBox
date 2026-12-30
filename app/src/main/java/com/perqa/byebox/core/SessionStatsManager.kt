@@ -1,5 +1,10 @@
 package com.perqa.byebox.core
 
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Process
+import android.os.SystemClock
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.handler.MmkvManager
 import java.util.Locale
 
@@ -20,8 +25,29 @@ object SessionStatsManager {
     const val PREF_SESSION_UPLOAD_BYTES = "pref_session_upload_bytes"
     const val PREF_SESSION_DOWNLOAD_BYTES = "pref_session_download_bytes"
 
+    private const val SESSION_PID = "vpn_session_pid"
+    private const val SESSION_BASE = "vpn_session_elapsed_base"
+
+    // A daemon killed by Android cannot clear the shared flag in onDestroy.
+    fun isRunning(context: Context): Boolean {
+        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_TILE_VPN_RUNNING, false)) return false
+        val pid = MmkvManager.decodeSettingsInt(SESSION_PID, 0)
+        val running = context.getSystemService(ActivityManager::class.java)?.runningAppProcesses
+            ?: return true
+        return running.any { it.processName == context.packageName + ":RunSoLibV2RayDaemon" &&
+            (pid == 0 || it.pid == pid) }
+    }
+
+    fun chronometerBase(): Long {
+        val now = SystemClock.elapsedRealtime()
+        val base = MmkvManager.decodeSettingsLong(SESSION_BASE, 0L)
+        return if (base in 1..now) base else (now - elapsedMillis()).coerceAtLeast(0)
+    }
+
     /** Marks a session start and zeroes the per-session traffic counters. */
     fun start() {
+        MmkvManager.encodeSettings(SESSION_PID, Process.myPid())
+        MmkvManager.encodeSettings(SESSION_BASE, SystemClock.elapsedRealtime())
         MmkvManager.encodeSettings(PREF_SESSION_STARTED_AT, System.currentTimeMillis())
         MmkvManager.encodeSettings(PREF_SESSION_UPLOAD_BYTES, 0L)
         MmkvManager.encodeSettings(PREF_SESSION_DOWNLOAD_BYTES, 0L)
@@ -29,6 +55,8 @@ object SessionStatsManager {
 
     /** Clears the running session (on disconnect). */
     fun stop() {
+        MmkvManager.encodeSettings(SESSION_BASE, 0L)
+        MmkvManager.encodeSettings(SESSION_PID, 0)
         MmkvManager.encodeSettings(PREF_SESSION_STARTED_AT, 0L)
         MmkvManager.encodeSettings(PREF_SESSION_UPLOAD_BYTES, 0L)
         MmkvManager.encodeSettings(PREF_SESSION_DOWNLOAD_BYTES, 0L)
@@ -36,6 +64,8 @@ object SessionStatsManager {
 
     /** Milliseconds since the session start, or 0 when no session is active. */
     fun elapsedMillis(): Long {
+        val base = MmkvManager.decodeSettingsLong(SESSION_BASE, 0L)
+        if (base > 0) return (SystemClock.elapsedRealtime() - base).coerceAtLeast(0)
         val started = MmkvManager.decodeSettingsLong(PREF_SESSION_STARTED_AT, 0L)
         if (started <= 0L) return 0L
         val elapsed = System.currentTimeMillis() - started

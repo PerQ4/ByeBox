@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_panel">Пульт ByeBox</string>
+    <string name="widget_vpn">Переключатель VPN</string>
+    <string name="widget_tg">Прокси Telegram</string>
+    <string name="widget_panel_desc">Таймер VPN, прокси Telegram и смена профиля</string>
+    <string name="widget_vpn_desc">Включение туннеля и время сеанса</string>
+    <string name="widget_tg_desc">Управление TGWS и статус подключения</string>
+    <string name="widget_off">Отключён</string>
+    <string name="widget_short_off">Выкл.</string>
+    <string name="widget_waiting">Ожидание</string>
+    <string name="widget_proxy">Прокси</string>
+    <string name="widget_start">Включить %1$s</string>
+    <string name="widget_stop">Выключить %1$s</string>
+    <string name="widget_cycle">Следующий профиль. Сейчас %1$s</string>
+    <string name="widget_open">Открыть ByeBox</string>
+    <string name="widget_choose">Выбрать сервер</string>
+    <string name="widget_add">Добавить «%1$s»</string>
+    <string name="widget_manual">Удерживайте пустое место на рабочем столе, выберите «Виджеты» и найдите ByeBox.</string>
+    <string name="widget_ready">Активен</string>
+    <string name="widget_fallback">Проверьте настройки подключения в ByeBox.</string>
+    <string name="widget_base">Основной</string>
+    <string name="qs_vpn">ByeBox VPN</string>
+    <string name="qs_telegram">Telegram</string>
+    <string name="widget_connecting">Запуск…</string>
+    <string name="widget_stopping">Остановка…</string>
+    <string name="widget_connected">На связи</string>
+    <string name="widget_current">Сейчас</string>
+    <string name="widget_pick">Выберите профиль</string>
+    <string name="widget_one_profile">Добавьте второй профиль в ByeBox</string>
+    <string name="widget_card">Плитки</string>
+    <string name="widget_mini">Мини</string>
+    <string name="widget_island">Острова</string>
+    <string name="widget_vpn_card">Плитка VPN</string>
+    <string name="widget_tg_card">Плитка Telegram</string>
+    <string name="widget_vpn_island">Остров VPN</string>
+    <string name="widget_tg_island">Остров Telegram</string>
+    <string name="widget_profile">Остров профиля</string>
+    <string name="widget_profile_desc">Два профиля переключаются нажатием, для трёх и более откроется список</string>
+    <string name="widget_vpn_active">VPN активен</string>
+    <string name="widget_preview_profile">Работа</string>
+    <string name="widget_preview_server">Амстердам</string>
+    <string name="widget_tg_name">Telegram</string>
+</resources>

@@ -1,156 +1,139 @@
 package com.perqa.byebox.service
 
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
+import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.drawable.Icon
-import android.net.VpnService
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import android.os.Build
-import android.annotation.SuppressLint
-import androidx.core.content.ContextCompat
-import com.perqa.byebox.MainActivity
+import androidx.core.content.edit
+import com.amurcanov.tgwsproxy.ProxyTileService
+import com.amurcanov.tgwsproxy.TProxyLocale
 import com.perqa.byebox.R
-import com.perqa.byebox.data.PreferenceKeys
-import com.perqa.byebox.ui.main.Loc
-import com.v2ray.ang.AppConfig
-import com.v2ray.ang.core.CoreServiceManager
+import com.perqa.byebox.controls.*
 import com.v2ray.ang.handler.MmkvManager
-import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.*
 
-class ByeBoxTileService : TileService() {
-    private var mMsgReceive: BroadcastReceiver? = null
-    private var currentState = 0
+class ByeBoxTileService : ControlTileService(QuickTile.VPN)
 
-    private val mMsgReceiver = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context?, intent: Intent?) {
-            when (intent?.getIntExtra("key", 0)) {
-                AppConfig.MSG_STATE_RUNNING,
-                AppConfig.MSG_STATE_START_SUCCESS -> updateTileState(active = true)
-                AppConfig.MSG_STATE_NOT_RUNNING,
-                AppConfig.MSG_STATE_STOP_SUCCESS,
-                AppConfig.MSG_STATE_START_FAILURE -> updateTileState(active = false)
-            }
+enum class QuickTile(val service: Class<out TileService>, val icon: Int, val label: Int) {
+    VPN(ByeBoxTileService::class.java, R.drawable.ic_qs_vpn, R.string.qs_vpn),
+    PROFILE(ByeBoxProfileTileService::class.java, R.drawable.ic_quick_switch, R.string.qs_profile_tile_label),
+    TELEGRAM(ProxyTileService::class.java, R.drawable.ic_qs_telegram, R.string.qs_telegram);
+
+    fun markAdded(context: Context, added: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(name, false) != added) prefs.edit { putBoolean(name, added) }
+    }
+
+    companion object {
+        // Old "qs_tiles" entries were based on a private API and could remain true forever.
+        const val PREFS = "added_quick_tiles"
+    }
+}
+
+internal data class TilePresentation(val title: String, val detail: String, val state: Int)
+
+internal fun QuickTile.presentation(context: Context, data: ControlState): TilePresentation {
+    if (this == QuickTile.PROFILE) {
+        return TilePresentation(
+            context.getString(label), data.profiles.current?.name.orEmpty(),
+            if (data.vpn.busy) Tile.STATE_UNAVAILABLE else Tile.STATE_INACTIVE
+        )
+    }
+    val vpn = this == QuickTile.VPN
+    val status = if (vpn) data.vpn else data.telegram
+    return TilePresentation(
+        if (vpn && !data.vpnMode) "ByeBox " + context.getString(R.string.widget_proxy) else context.getString(label),
+        when {
+            vpn && status.active && data.server != null -> data.server
+            !vpn && status == Status.ONLINE -> context.getString(R.string.widget_connected)
+            else -> context.getString(status.text)
+        },
+        when {
+            status.busy -> Tile.STATE_UNAVAILABLE
+            status.active -> Tile.STATE_ACTIVE
+            else -> Tile.STATE_INACTIVE
         }
+    )
+}
+
+/** Standard (non-active) tiles subscribe only while visible, including across shade reopens. */
+abstract class ControlTileService(private val kind: QuickTile) : TileService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var listening: Job? = null
+
+    override fun onTileAdded() {
+        super.onTileAdded()
+        kind.markAdded(this, true)
+    }
+
+    override fun onTileRemoved() {
+        kind.markAdded(this, false)
+        super.onTileRemoved()
     }
 
     override fun onStartListening() {
         super.onStartListening()
-        val running = MmkvManager.decodeSettingsBool(AppConfig.PREF_TILE_VPN_RUNNING, false)
-        updateTileState(active = running)
-
-        val mFilter = IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY)
-        ContextCompat.registerReceiver(
-            applicationContext,
-            mMsgReceiver,
-            mFilter,
-            Utils.receiverFlags()
-        )
-        mMsgReceive = mMsgReceiver
+        kind.markAdded(this, true)
+        listening?.cancel()
+        listening = scope.launch {
+            QuickControls.refresh(applicationContext).join()
+            QuickControls.state.collect { snapshot ->
+                val data = kind.presentation(TProxyLocale.wrap(this@ControlTileService), snapshot)
+                qsTile?.apply {
+                    icon = Icon.createWithResource(this@ControlTileService, kind.icon)
+                    state = data.state
+                    label = if (Build.VERSION.SDK_INT < 29 && kind == QuickTile.PROFILE) data.detail else data.title
+                    if (Build.VERSION.SDK_INT >= 29) subtitle = data.detail
+                    if (Build.VERSION.SDK_INT >= 30) stateDescription = data.detail
+                    contentDescription = listOf(data.title, data.detail).joinToString(", ")
+                    updateTile()
+                }
+            }
+        }
     }
 
     override fun onStopListening() {
+        listening?.cancel()
+        listening = null
         super.onStopListening()
-        try {
-            mMsgReceive?.let { applicationContext.unregisterReceiver(it) }
-        } catch (_: Exception) {
-        }
-        mMsgReceive = null
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
         super.onClick()
-        val context = applicationContext
-        val tile = qsTile ?: return
-        if (currentState == 1) return
+        if (isLocked) unlockAndRun(::performAction) else performAction()
+    }
 
-        when (tile.state) {
-            Tile.STATE_ACTIVE -> {
-                CoreServiceManager.stopVService(context)
-                updateTileState(active = false)
-            }
-            Tile.STATE_INACTIVE -> {
-                if (VpnService.prepare(context) != null) {
-                    openMainAndCollapse()
-                    return
+    private fun performAction() {
+        try {
+            when (kind) {
+                QuickTile.VPN -> {
+                    if (QuickControls.vpnStatus(this) == Status.OFF &&
+                        (MmkvManager.getSelectServer().isNullOrEmpty() || QuickControls.permission(this) != null)
+                    ) open(Control.VPN) else QuickControls.toggleVpn(this)
                 }
-                val started = CoreServiceManager.startVServiceFromToggle(context)
-                if (started) {
-                    updateTileState(connecting = true)
-                } else {
-                    updateTileState(active = false)
+                QuickTile.TELEGRAM -> QuickControls.toggleTelegram(this)
+                QuickTile.PROFILE -> {
+                    val profiles = Profiles.read(this)
+                    if (profiles.needsPicker) open(Control.PROFILE)
+                    else ControlActivity.switchPair(this, profiles)
                 }
             }
+        } catch (_: Exception) {
+            QuickControls.failure(this)
         }
     }
 
-    fun updateTileState(active: Boolean = CoreServiceManager.isRunning(), connecting: Boolean = false) {
-        val tile = qsTile ?: return
-        val lang = currentLanguage()
-        currentState = when {
-            connecting -> 1
-            active -> 2
-            else -> 0
-        }
-
-        tile.state = when {
-            connecting -> Tile.STATE_UNAVAILABLE
-            active -> Tile.STATE_ACTIVE
-            else -> Tile.STATE_INACTIVE
-        }
-        tile.label = "ByeBox"
-
-        tile.icon = if (active) {
-            Icon.createWithResource(this, R.drawable.ic_notification_on)
-        } else {
-            Icon.createWithResource(this, R.drawable.ic_notification_off)
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = when {
-                connecting -> Loc.get("tile_state_connecting", lang)
-                active -> {
-                    val guid = MmkvManager.getSelectServer()
-                    val config = guid?.let { MmkvManager.decodeServerConfig(it) }
-                    config?.remarks.orEmpty().ifBlank { Loc.get("tile_state_connected", lang) }
-                }
-                else -> Loc.get("tile_state_disconnected", lang)
-            }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            tile.stateDescription = when {
-                connecting -> Loc.get("tile_state_desc_connecting", lang)
-                active -> Loc.get("tile_state_desc_active", lang)
-                else -> Loc.get("tile_state_desc_off", lang)
-            }
-        }
-        tile.updateTile()
-    }
-
-    /** Язык интерфейса из настроек приложения (для текстов плитки). */
-    private fun currentLanguage(): String {
-        return getSharedPreferences(PreferenceKeys.BYEBOX_SETTINGS, MODE_PRIVATE)
-            .getString(PreferenceKeys.LANGUAGE, "system") ?: "system"
-    }
-
-    private fun openMainAndCollapse() {
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        } ?: Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val pending = PendingIntent.getActivity(
-                this, 0, launchIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            startActivityAndCollapse(pending)
-        } else {
-            @SuppressLint("StartActivityAndCollapseDeprecated")
-            startActivityAndCollapse(launchIntent)
-        }
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun open(control: Control) {
+        if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(ControlActivity.pending(this, control))
+        else startActivityAndCollapse(ControlActivity.intent(this, control))
     }
 }

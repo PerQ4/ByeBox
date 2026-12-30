@@ -6,6 +6,7 @@ import com.perqa.byebox.core.XrayOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -97,14 +98,13 @@ class XrayConfigGeneratorTest {
         assertEquals("vless", proxy.getString("protocol"))
         
         val settings = proxy.getJSONObject("settings")
-        val vnext = settings.getJSONArray("vnext").getJSONObject(0)
-        assertEquals("de.xray.express", vnext.getString("address"))
-        assertEquals(443, vnext.getInt("port"))
+        assertFalse(settings.has("vnext"))
+        assertEquals("de.xray.express", settings.getString("address"))
+        assertEquals(443, settings.getInt("port"))
         
-        val user = vnext.getJSONArray("users").getJSONObject(0)
-        assertEquals("ac94bf12-9518-57e3-9433-06e1d3fcab1d", user.getString("id"))
-        assertEquals("none", user.getString("encryption"))
-        assertEquals("xtls-rprx-vision", user.getString("flow"))
+        assertEquals("ac94bf12-9518-57e3-9433-06e1d3fcab1d", settings.getString("id"))
+        assertEquals("none", settings.getString("encryption"))
+        assertEquals("xtls-rprx-vision", settings.getString("flow"))
     }
 
     @Test
@@ -130,9 +130,8 @@ class XrayConfigGeneratorTest {
         assertEquals("vmess", proxy.getString("protocol"))
         
         val settings = proxy.getJSONObject("settings")
-        val vnext = settings.getJSONArray("vnext").getJSONObject(0)
-        val user = vnext.getJSONArray("users").getJSONObject(0)
-        assertEquals("auto", user.getString("security"))
+        assertFalse(settings.has("vnext"))
+        assertEquals("auto", settings.getString("security"))
     }
 
     @Test
@@ -143,8 +142,8 @@ class XrayConfigGeneratorTest {
         assertEquals("trojan", proxy.getString("protocol"))
         
         val settings = proxy.getJSONObject("settings")
-        val server = settings.getJSONArray("servers").getJSONObject(0)
-        assertEquals("trojanpass", server.getString("password"))
+        assertFalse(settings.has("servers"))
+        assertEquals("trojanpass", settings.getString("password"))
         
         val streamSettings = proxy.getJSONObject("streamSettings")
         assertEquals("tls", streamSettings.getString("security"))
@@ -158,9 +157,9 @@ class XrayConfigGeneratorTest {
         assertEquals("shadowsocks", proxy.getString("protocol"))
         
         val settings = proxy.getJSONObject("settings")
-        val server = settings.getJSONArray("servers").getJSONObject(0)
-        assertEquals("aes-128-gcm", server.getString("method"))
-        assertEquals("mypass", server.getString("password"))
+        assertFalse(settings.has("servers"))
+        assertEquals("aes-128-gcm", settings.getString("method"))
+        assertEquals("mypass", settings.getString("password"))
     }
 
     private fun findProxyOutbound(json: JSONObject): JSONObject {

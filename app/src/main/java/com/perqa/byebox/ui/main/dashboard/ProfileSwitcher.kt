@@ -2,38 +2,36 @@ package com.perqa.byebox.ui.main.dashboard
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,45 +46,41 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.perqa.byebox.data.ProxyConfig
 import com.perqa.byebox.data.SettingsProfileData
+import com.perqa.byebox.ui.main.AppPickerSheet
 import com.perqa.byebox.ui.main.DnsServer
 import com.perqa.byebox.ui.main.InstalledAppInfo
 import com.perqa.byebox.ui.main.Loc
-import com.perqa.byebox.ui.main.MainScreenViewModel
 import com.perqa.byebox.ui.main.MainUiState
+import com.perqa.byebox.ui.main.PlainDragHandle
+import com.perqa.byebox.ui.main.ReorderableList
+import com.perqa.byebox.ui.main.SearchInput
+import com.perqa.byebox.ui.main.SectionHeader
 import com.perqa.byebox.ui.main.SegmentedSelector
+import com.perqa.byebox.ui.main.settingsControlRadius
+import com.perqa.byebox.ui.main.settingsCardRadius
 import com.perqa.byebox.ui.main.SettingsActionRow
 import com.perqa.byebox.ui.main.SettingsChoiceRow
 import com.perqa.byebox.ui.main.SettingsGroup
 import com.perqa.byebox.ui.main.SettingsRowSurface
 import com.perqa.byebox.ui.main.SettingsRowText
-import com.perqa.byebox.ui.main.TunStack
-import com.perqa.byebox.ui.main.AppPickerSheet
 import com.perqa.byebox.ui.main.localizedName
 import com.perqa.byebox.ui.main.rememberTactileFeedback
-import androidx.compose.foundation.basicMarquee
 
 @Composable
 fun QuickSwitchManagerScreen(
     profiles: List<SettingsProfileData>,
     activeProfileId: String,
     configs: List<ProxyConfig>,
-    viewModel: MainScreenViewModel,
     onBack: () -> Unit,
     onSelect: (String) -> Unit,
     onAdd: (SettingsProfileData) -> Unit,
@@ -95,11 +89,6 @@ fun QuickSwitchManagerScreen(
     onReorder: (List<SettingsProfileData>) -> Unit,
     state: MainUiState
 ) {
-    var draggedIndex by remember { mutableStateOf<Int?>(null) }
-    var dragOffsetY by remember { mutableStateOf(0f) }
-
-    val currentProfiles by rememberUpdatedState(profiles)
-    val currentDraggedIndex by rememberUpdatedState(draggedIndex)
     val tactileFeedback = rememberTactileFeedback()
 
     Column(
@@ -108,60 +97,19 @@ fun QuickSwitchManagerScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 8.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowUp,
-                        contentDescription = Loc.get("back_cd", state.language),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.rotate(-90f)
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = Loc.get("quick_switch_profiles", state.language),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onBackground
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            IconButton(
+        SectionHeader(Loc.get("quick_switch_profiles", state.language), state.language, onBack) {
+            FilledTonalIconButton(
                 onClick = {
                     tactileFeedback()
                     val newProfile = SettingsProfileData(name = Loc.get("new_profile", state.language))
                     onAdd(newProfile)
                     onEditTriggered(newProfile)
                 },
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
-                    contentDescription = Loc.get("add_cd", state.language),
-                    tint = MaterialTheme.colorScheme.onPrimary
+                    contentDescription = Loc.get("add_cd", state.language)
                 )
             }
         }
@@ -169,211 +117,52 @@ fun QuickSwitchManagerScreen(
         Text(
             text = Loc.get("profile_sort_hint", state.language),
             style = MaterialTheme.typography.bodySmall.copy(
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             ),
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(profiles, key = { it.id }) { profile ->
-                val index = profiles.indexOfFirst { it.id == profile.id }
-                val isActive = profile.id == activeProfileId
-                val isDragged = draggedIndex == index
-                val currentIndex by rememberUpdatedState(index)
-                val assignedServer = configs.find { it.id == profile.assignedConfigId }
-
-                val containerColor = when {
-                    isDragged -> MaterialTheme.colorScheme.surfaceContainerHighest
-                    isActive -> MaterialTheme.colorScheme.primaryContainer
-                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        ReorderableList(
+            items = profiles,
+            key = { it.id },
+            onReorder = onReorder,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            language = state.language,
+            cornerRoundness = state.cornerRoundness,
+            cardColor = { profile, dragged ->
+                when {
+                    dragged -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    profile.id == activeProfileId -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainer
                 }
-
-                val contentColor = when {
-                    isActive -> MaterialTheme.colorScheme.onPrimaryContainer
-                    else -> MaterialTheme.colorScheme.onSurface
+            }
+        ) { profile, _ ->
+            val assigned = configs.find { it.id == profile.assignedConfigId }
+            val subtitle = when (profile.assignedConfigId) {
+                "FASTEST" -> Loc.get("fastest_server", state.language)
+                "LAST_ACTIVE" -> Loc.get("last_active_server", state.language)
+                null -> Loc.get("dont_change_server", state.language)
+                else -> assigned?.let { "${it.countryFlag} ${it.name}" } ?: Loc.get("no_assigned_server", state.language)
+            }
+            val active = profile.id == activeProfileId
+            Column(Modifier.weight(1f)) {
+                Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = active) {
+                    tactileFeedback()
+                    onSelect(profile.id)
+                }) {
+                    if (active) Text(Loc.get("active_label", state.language),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    SettingsRowText(profile.localizedProfileName(state.language), subtitle)
                 }
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .zIndex(if (isDragged) 50f else 1f)
-                        .graphicsLayer {
-                            if (isDragged) {
-                                translationY = dragOffsetY
-                                scaleX = 1.03f
-                                scaleY = 1.03f
-                                alpha = 1.0f
-                            } else {
-                                translationY = 0f
-                                scaleX = 1f
-                                scaleY = 1f
-                                alpha = 1.0f
-                            }
-                        }
-                        .shadow(
-                            elevation = if (isDragged) 16.dp else 2.dp,
-                            shape = RoundedCornerShape(20.dp)
-                        )
-                        .clickable {
-                            tactileFeedback()
-                            onSelect(profile.id)
-                        },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = containerColor,
-                        contentColor = contentColor
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 12.dp)
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(contentColor.copy(alpha = 0.08f))
-                                .pointerInput(Unit) {
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            draggedIndex = currentIndex
-                                            dragOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            dragOffsetY += dragAmount.y
-
-                                            val itemHeightPx = 86.dp.toPx()
-                                            val currIndex = currentDraggedIndex
-                                            if (currIndex != null) {
-                                                val list = currentProfiles
-                                                if (dragOffsetY > itemHeightPx / 2 && currIndex < list.lastIndex) {
-                                                    val next = currIndex + 1
-                                                    val mutable = list.toMutableList()
-                                                    val item = mutable.removeAt(currIndex)
-                                                    mutable.add(next, item)
-                                                    onReorder(mutable)
-                                                    draggedIndex = next
-                                                    dragOffsetY -= itemHeightPx
-                                                } else if (dragOffsetY < -itemHeightPx / 2 && currIndex > 0) {
-                                                    val prev = currIndex - 1
-                                                    val mutable = list.toMutableList()
-                                                    val item = mutable.removeAt(currIndex)
-                                                    mutable.add(prev, item)
-                                                    onReorder(mutable)
-                                                    draggedIndex = prev
-                                                    dragOffsetY += itemHeightPx
-                                                }
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            draggedIndex = null
-                                            dragOffsetY = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggedIndex = null
-                                            dragOffsetY = 0f
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Reorder,
-                                contentDescription = Loc.get("drag_handle", state.language),
-                                tint = contentColor.copy(alpha = 0.6f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = profile.localizedProfileName(state.language),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .basicMarquee(iterations = Int.MAX_VALUE)
-                                )
-                                if (isActive) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(MaterialTheme.colorScheme.primary)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = Loc.get("active_label", state.language),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Black,
-                                                color = MaterialTheme.colorScheme.onPrimary
-                                            ),
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = when (profile.assignedConfigId) {
-                                    "FASTEST" -> "\u26A1 ${Loc.get("fastest_server", state.language)}"
-                                    "LAST_ACTIVE" -> "\uD83D\uDD04 ${Loc.get("last_active_server", state.language)}"
-                                    null -> Loc.get("dont_change_server", state.language)
-                                    else -> assignedServer?.let { "${it.countryFlag} ${it.name}" } ?: Loc.get("no_assigned_server", state.language)
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = contentColor.copy(alpha = 0.6f)
-                                ),
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .basicMarquee(iterations = Int.MAX_VALUE)
-                            )
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    tactileFeedback()
-                                    onEditTriggered(profile)
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = Loc.get("edit_cd", state.language),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            if (profile.id != "base" && profiles.size > 1) {
-                                IconButton(
-                                    onClick = {
-                                        tactileFeedback()
-                                        onDelete(profile.id)
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = Loc.get("delete_cd", state.language),
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
+                Row(Modifier.align(Alignment.End)) {
+                    IconButton(onClick = { tactileFeedback(); onEditTriggered(profile) }) {
+                        Icon(Icons.Default.Edit, Loc.get("edit_cd", state.language))
+                    }
+                    if (profile.id != "base" && profiles.size > 1) {
+                        IconButton(onClick = { tactileFeedback(); onDelete(profile.id) }) {
+                            Icon(Icons.Default.Delete, Loc.get("delete_cd", state.language), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -389,6 +178,7 @@ fun QuickSwitchEditScreen(
     profile: SettingsProfileData,
     configs: List<ProxyConfig>,
     apps: List<InstalledAppInfo>,
+    onRequestApps: () -> Unit,
     state: MainUiState,
     onBack: () -> Unit,
     onSave: (SettingsProfileData) -> Unit
@@ -399,7 +189,6 @@ fun QuickSwitchEditScreen(
     var dnsServer by remember(profile) { mutableStateOf(profile.dnsServer) }
     var customDnsServer by remember(profile) { mutableStateOf(profile.customDnsServer) }
     var appRoutingMode by remember(profile) { mutableStateOf(profile.appRoutingMode) }
-    var tunStack by remember(profile) { mutableStateOf(profile.tunStack) }
     var fakeDnsEnabled by remember(profile) { mutableStateOf(profile.fakeDnsEnabled) }
     var fragmentEnabled by remember(profile) { mutableStateOf(profile.fragmentEnabled) }
     var muxEnabled by remember(profile) { mutableStateOf(profile.muxEnabled) }
@@ -424,7 +213,6 @@ fun QuickSwitchEditScreen(
             dnsServer != profile.dnsServer ||
             customDnsServer != profile.customDnsServer ||
             appRoutingMode != profile.appRoutingMode ||
-            tunStack != profile.tunStack ||
             fakeDnsEnabled != profile.fakeDnsEnabled ||
             fragmentEnabled != profile.fragmentEnabled ||
             muxEnabled != profile.muxEnabled ||
@@ -476,41 +264,11 @@ fun QuickSwitchEditScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 8.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp, horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = {
-                    if (hasChanges) {
-                        showDiscardConfirm = true
-                    } else {
-                        onBack()
-                    }
-                },
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowUp,
-                    contentDescription = Loc.get("back_cd", state.language),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.rotate(-90f)
-                )
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Text(
-                text = Loc.get("profile_settings", state.language),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            )
-        }
+        SectionHeader(
+            title = Loc.get("profile_settings", state.language),
+            language = state.language,
+            onBack = { if (hasChanges) showDiscardConfirm = true else onBack() }
+        )
 
         Column(
             modifier = Modifier
@@ -531,14 +289,14 @@ fun QuickSwitchEditScreen(
                             onValueChange = { name = it },
                             label = { Text(Loc.get("profile_name_label", state.language)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(settingsControlRadius(state.cornerRoundness)),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = Loc.get("profile_name_hint", state.language),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
@@ -567,7 +325,7 @@ fun QuickSwitchEditScreen(
                         Text(
                             text = Loc.get("assigned_server_hint", state.language),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
@@ -633,43 +391,9 @@ fun QuickSwitchEditScreen(
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(settingsControlRadius(state.cornerRoundness))
                         )
                     }
-                }
-            }
-
-            SettingsGroup(title = Loc.get("tun_stack_title", state.language)) {
-                SettingsChoiceRow(
-                    title = Loc.get("tun_inherit", state.language),
-                    subtitle = Loc.get("tun_inherit_sub", state.language),
-                    selected = tunStack == "INHERIT",
-                    top = true,
-                    bottom = false,
-                    scaleFactor = state.tapImpactScale,
-                    cornerRoundness = state.cornerRoundness,
-                    onClick = {
-                        tactileFeedback()
-                        tunStack = "INHERIT"
-                    }
-                )
-                TunStack.values().forEachIndexed { index, stack ->
-                    val stackSub = when (stack.name) {
-                        "GVISOR" -> Loc.get("tun_gvisor_desc", state.language)
-                        "SYSTEM" -> Loc.get("tun_system_desc", state.language)
-                        "MIXED" -> Loc.get("tun_mixed_desc", state.language)
-                        else -> stack.description
-                    }
-                    SettingsChoiceRow(
-                        title = stack.localizedName(state.language),
-                        subtitle = stackSub,
-                        selected = tunStack == stack.name,
-                        top = false,
-                        bottom = index == TunStack.values().lastIndex,
-                        scaleFactor = state.tapImpactScale,
-                        cornerRoundness = state.cornerRoundness,
-                        onClick = { tunStack = stack.name }
-                    )
                 }
             }
 
@@ -677,8 +401,8 @@ fun QuickSwitchEditScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .clip(RoundedCornerShape(settingsCardRadius(state.cornerRoundness)))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -706,7 +430,7 @@ fun QuickSwitchEditScreen(
                             Text(
                                 text = description,
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )
@@ -890,7 +614,7 @@ fun QuickSwitchEditScreen(
                             maxLines = 4,
                             textStyle = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(settingsControlRadius(state.cornerRoundness))
                         )
                     }
                 }
@@ -939,7 +663,7 @@ fun QuickSwitchEditScreen(
                             maxLines = 4,
                             textStyle = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(settingsControlRadius(state.cornerRoundness))
                         )
                     }
                 }
@@ -958,7 +682,7 @@ fun QuickSwitchEditScreen(
                     dnsServer = dnsServer,
                     customDnsServer = customDnsServer,
                     appRoutingMode = appRoutingMode,
-                    tunStack = tunStack,
+                    tunStack = profile.tunStack,
                     fakeDnsEnabled = fakeDnsEnabled,
                     fragmentEnabled = fragmentEnabled,
                     muxEnabled = muxEnabled,
@@ -971,7 +695,7 @@ fun QuickSwitchEditScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 12.dp)
-                .height(54.dp),
+                .heightIn(min = 54.dp),
             shape = RoundedCornerShape(16.dp)
         ) {
             Text(Loc.get("save_changes", state.language), fontWeight = FontWeight.Bold)
@@ -981,6 +705,7 @@ fun QuickSwitchEditScreen(
     }
 
     if (showAppPicker) {
+        LaunchedEffect(Unit) { onRequestApps() }
         AppPickerSheet(
             apps = apps,
             selectedPackages = appRoutingPackages,
@@ -1021,166 +746,55 @@ fun ProfileServerPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        dragHandle = { PlainDragHandle() }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp)
-        ) {
-            Text(
-                text = Loc.get("select_server", language),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                modifier = Modifier.padding(bottom = 16.dp)
-            )
+        ProfileServerChoices(configs, selectedConfigId, onSelect, language)
+    }
+}
 
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f, fill = false)
-            ) {
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(null) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (selectedConfigId == null) MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "\uD83C\uDFF3\uFE0F",
-                                fontSize = 24.sp,
-                                modifier = Modifier.padding(end = 12.dp)
-                            )
-                            Text(
-                                text = Loc.get("dont_change_server_picker", language),
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selectedConfigId == null) MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurface
-                                )
-                            )
-                        }
-                    }
+@Composable
+internal fun ProfileServerChoices(
+    configs: List<ProxyConfig>,
+    selectedConfigId: String?,
+    onSelect: (String?) -> Unit,
+    language: String
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val policies = listOf(
+        Triple(null, "dont_change_server_picker", Icons.Default.HorizontalRule),
+        Triple("LAST_ACTIVE", "last_active_server_picker", Icons.Default.History),
+        Triple("FASTEST", "fastest_server_picker", Icons.Default.Bolt)
+    )
+    val matches = remember(configs, query) {
+        configs.filter { query.isBlank() || it.name.contains(query, true) ||
+            it.protocol.contains(query, true) || it.countryFlag.contains(query) }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(Loc.get("select_server", language), style = MaterialTheme.typography.titleLarge)
+        if (configs.isNotEmpty()) SearchInput(query, { query = it }, Loc.get("search_nodes", language), language)
+        LazyColumn(Modifier.weight(1f, fill = false).selectableGroup(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (query.isBlank()) {
+                items(policies) { (id, key, icon) ->
+                    SettingsChoiceRow(Loc.get(key, language), "", selectedConfigId == id,
+                        icon = icon, top = id == null, bottom = id == "FASTEST", onClick = { onSelect(id) })
                 }
-
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect("LAST_ACTIVE") },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (selectedConfigId == "LAST_ACTIVE") MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "\uD83D\uDD04",
-                                fontSize = 24.sp,
-                                modifier = Modifier.padding(end = 12.dp)
-                            )
-                            Text(
-                                text = Loc.get("last_active_server_picker", language),
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selectedConfigId == "LAST_ACTIVE") MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurface
-                                )
-                            )
-                        }
-                    }
-                }
-
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect("FASTEST") },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (selectedConfigId == "FASTEST") MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "\u26A1",
-                                fontSize = 24.sp,
-                                modifier = Modifier.padding(end = 12.dp)
-                            )
-                            Text(
-                                text = Loc.get("fastest_server_picker", language),
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selectedConfigId == "FASTEST") MaterialTheme.colorScheme.onPrimaryContainer
-                                            else MaterialTheme.colorScheme.onSurface
-                                )
-                            )
-                        }
-                    }
-                }
-
-                items(configs) { config ->
-                    val isSelected = config.id == selectedConfigId
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(config.id) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = config.countryFlag,
-                                fontSize = 24.sp,
-                                modifier = Modifier.padding(end = 12.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = config.name,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                                                else MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${config.protocol} · ${com.v2ray.ang.util.Utils.maskServerAddress(config.address)}:${config.port}",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
+                if (matches.isNotEmpty()) item { Spacer(Modifier.height(8.dp)) }
+            } else if (matches.isEmpty()) {
+                item { Text(Loc.get("search_try_again", language)) }
+            }
+            items(matches, key = { it.id }) { config ->
+                SettingsChoiceRow(
+                    title = listOf(config.countryFlag, config.name).filter { it.isNotBlank() }.joinToString("  "),
+                    subtitle = "${config.protocol} · ${com.v2ray.ang.util.Utils.maskServerAddress(config.address)}:${config.port}",
+                    selected = config.id == selectedConfigId,
+                    top = config == matches.first(),
+                    bottom = config == matches.last(),
+                    onClick = { onSelect(config.id) }
+                )
             }
         }
     }

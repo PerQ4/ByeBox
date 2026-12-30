@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="@color/widget_surface_container_highest"
+        android:pathData="M50,1 A49,49 0,1 0,50,99 A49,49 0,1 0,50,1 Z" />
+    <path android:fillColor="@color/widget_on_surface_variant"
+        android:pathData="M24,46 Q19,48 24,50 L36,54 L63,37 Q66,36 64,39 L43,58 L43,71 L51,63 L64,73 Q68,76 69,70 L78,28 Q79,23 74,25 Z" />
+</vector>

@@ -1,6 +1,12 @@
 package com.perqa.byebox.core
 
+import android.content.Context
 import com.perqa.byebox.data.ProxyConfig
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.core.CoreConfigManager
+import com.v2ray.ang.core.CoreNativeManager
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -17,8 +23,6 @@ data class ProbeSummary(val total: Int, val ok: Int, val failed: Int)
 object PingProbe {
     suspend fun probeConfigs(
         configs: List<ProxyConfig>,
-        healthUrl: String,
-        strictHealthCheck: Boolean = false,
         onStart: (config: ProxyConfig) -> Unit = { _ -> },
         onResult: (config: ProxyConfig, ping: Int?) -> Unit = { _, _ -> }
     ): ProbeSummary = coroutineScope {
@@ -28,7 +32,7 @@ object PingProbe {
             batch.map { config ->
                 async {
                     onStart(config)
-                    config to probeConfigLatency(config, healthUrl, strictHealthCheck)
+                    config to probeTcpLatency(config)
                 }
             }.awaitAll().forEach { (config, ping) ->
                 if (ping != null) {
@@ -42,10 +46,41 @@ object PingProbe {
         ProbeSummary(configs.size, ok, failed)
     }
 
-    suspend fun probeConfigLatency(config: ProxyConfig, healthUrl: String, strictHealthCheck: Boolean): Int? {
-        val ping = probeTcpLatency(config) ?: return null
-        if (!strictHealthCheck) return ping
-        return if (probeResource(healthUrl)) ping else null
+    suspend fun probeOutbound(context: Context, id: String, rawUrl: String): Long? = withContext(Dispatchers.IO) {
+        val url = rawUrl.trim().ifEmpty { AppConfig.DELAY_TEST_URL }.let {
+            if (it.contains("://")) it else "https://$it"
+        }
+        try {
+            CoreNativeManager.initCoreEnv(context)
+            val config = CoreConfigManager.getV2rayConfig4Speedtest(context, id)
+            if (!config.status || config.content.isBlank()) return@withContext null
+            currentCoroutineContext().ensureActive()
+            CoreNativeManager.measureOutboundDelay(config.content, url).takeIf { it >= 0 }?.coerceAtLeast(1)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** TCP determines probe order only. UDP-only and unknown endpoints remain eligible. */
+    internal suspend fun fastestVerified(
+        candidates: List<ProxyConfig>,
+        tcp: Map<String, Int>,
+        verify: suspend (ProxyConfig) -> Long?
+    ): Pair<ProxyConfig, Long>? = coroutineScope {
+        val ordered = candidates.sortedBy { tcp[it.id] ?: Int.MAX_VALUE }
+        val started = System.nanoTime()
+        for (batch in ordered.chunked(3)) {
+            // Each native probe has a 12 s deadline. Limit additional work on large subscriptions.
+            if (System.nanoTime() - started >= 24_000_000_000L) break
+            val results = batch.map { candidate ->
+                async { verify(candidate)?.let { candidate to it } }
+            }.awaitAll()
+            val best = results.filterNotNull().minByOrNull { it.second }
+            if (best != null) return@coroutineScope best
+        }
+        null
     }
 
     suspend fun probeTcpLatency(config: ProxyConfig): Int? = withContext(Dispatchers.IO) {
